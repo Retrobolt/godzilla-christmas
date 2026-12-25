@@ -437,19 +437,26 @@ function arm(sx) {
   g.rotation.z = sx * 0.25;
   return g;
 }
+const tailGroup = new THREE.Group();
 function buildTail(parent, x, y, z, r) {
-  let px = x, py = y, pz = z, rr = r;
+  // Tail is a pivot group at the base so the whip can rotate just the tail,
+  // independently of the body. Segments are stored for per-segment wave animation.
+  tailGroup.position.set(x, y, z);
+  parent.add(tailGroup);
+  let px = 0, py = 0, pz = 0, rr = r;
   const segs = 9;
+  tailGroup.userData.segs = [];
   for (let i = 0; i < segs; i++) {
     const len = 2.6 - i * 0.18;
     const m = new THREE.Mesh(new THREE.SphereGeometry(rr, 10, 8), i % 2 ? skinMat : skinMat2);
     m.scale.set(1, 0.85, 1.25);
     m.position.set(px, py, pz);
-    parent.add(m);
+    tailGroup.add(m);
     const fin = new THREE.Mesh(coneGeo, finMat);
     fin.scale.set(rr * 0.5, rr * 1.5, rr * 0.28);
     fin.position.set(px, py + rr * 0.8, pz - rr * 0.2);
-    parent.add(fin);
+    tailGroup.add(fin);
+    tailGroup.userData.segs.push({ mesh: m, fin, baseX: px, baseY: py, baseZ: pz, finY: py + rr * 0.8, finZ: pz - rr * 0.2 });
     pz -= len * 0.92; py += (i < 3 ? -0.12 : 0.1); px += Math.sin(i * 0.7) * 0.12;
     rr *= 0.82;
   }
@@ -531,7 +538,7 @@ blob.rotation.x = -Math.PI / 2; blob.position.y = 0.06;
 scene.add(blob);
 
 // ============================== SNOWFALL ==============================
-const SNOW_N = 1400, SNOW_BOX = 240, SNOW_H = 110;
+const SNOW_N = 2400, SNOW_BOX = 75, SNOW_H = 55;   // tight box around camera = dense, visible flakes
 const snowGeo = new THREE.BufferGeometry();
 const snowPos = new Float32Array(SNOW_N * 3);
 const snowVel = new Float32Array(SNOW_N);
@@ -551,13 +558,28 @@ const snowPts = new THREE.Points(snowGeo, new THREE.PointsMaterial({
 snowPts.frustumCulled = false;
 scene.add(snowPts);
 
+const FOG_CALM = new THREE.Color(0x0a0e1a), FOG_STORM = new THREE.Color(0x5d6f85);
 function updateSnow(dt, t) {
+  updateWeather(dt);
+  const inten = weather.intensity;
+  const fallMul = 0.75 + inten * 2.3;                 // blizzard = much faster fall
   const cx = camera.position.x, cz = camera.position.z;
   const arr = snowGeo.attributes.position.array;
-  for (let i = 0; i < SNOW_N; i++) {
+  const count = Math.floor(SNOW_N * (0.35 + inten * 0.65));  // density follows intensity
+  snowGeo.setDrawRange(0, count);
+  snowPts.material.size = 1.0 + inten * 1.7;         // blizzard = chunky flakes
+  snowPts.material.opacity = 0.75 + inten * 0.25;     // ...solid, not wispy
+  const gust = 1 + Math.sin(t * 0.6) * 0.5 * inten;   // blizzard gusts surge and fade
+  if (scene.fog) {
+    scene.fog.near = 140 - inten * 112;              // whiteout: visibility collapses
+    scene.fog.far = 560 - inten * 400;
+    const tint = Math.max(0, inten - 0.55) / 0.45;    // storm slate only when it's really blowing
+    scene.fog.color.copy(FOG_CALM).lerp(FOG_STORM, tint * 0.85);
+  }
+  for (let i = 0; i < count; i++) {
     const i3 = i * 3;
-    arr[i3 + 1] -= snowVel[i] * dt;
-    arr[i3] += Math.sin(t * 1.3 + snowPhase[i]) * dt * 2.2;
+    arr[i3 + 1] -= snowVel[i] * fallMul * dt;
+    arr[i3] += (Math.sin(t * 1.3 + snowPhase[i]) * 1.6 + weather.wind * gust) * dt;
     if (arr[i3 + 1] < 0) {
       arr[i3 + 1] = SNOW_H;
       arr[i3] = cx + (Math.random() - 0.5) * SNOW_BOX;
@@ -568,6 +590,127 @@ function updateSnow(dt, t) {
     let dz = arr[i3 + 2] - cz; if (dz > SNOW_BOX / 2) arr[i3 + 2] -= SNOW_BOX; else if (dz < -SNOW_BOX / 2) arr[i3 + 2] += SNOW_BOX;
   }
   snowGeo.attributes.position.needsUpdate = true;
+}
+
+// ============================== WEATHER (calm → brisk → blizzard cycles) ==============================
+// Snow never falls at one constant rate: it drifts between a light calm, a brisk
+// flurry, and occasional blizzards that surge the fall speed, density and wind.
+const weather = { mode: 'calm', t: 0, dur: 20, intensity: 0.35, target: 0.35, wind: 0, windTarget: 0.6 };
+function updateWeather(dt) {
+  weather.t += dt;
+  if (weather.t >= weather.dur) {
+    weather.t = 0;
+    const r = Math.random();
+    if (weather.mode === 'calm') weather.mode = r < 0.5 ? 'brisk' : 'blizzard';
+    else if (weather.mode === 'brisk') weather.mode = r < 0.6 ? 'blizzard' : 'calm';
+    else weather.mode = 'calm';
+    weather.dur = weather.mode === 'calm' ? 24 + Math.random() * 20
+               : weather.mode === 'brisk' ? 15 + Math.random() * 12
+               : 9 + Math.random() * 9;
+    weather.target = weather.mode === 'calm' ? 0.3 + Math.random() * 0.15
+                    : weather.mode === 'brisk' ? 0.62 + Math.random() * 0.13
+                    : 0.95 + Math.random() * 0.05;
+    weather.windTarget = (Math.random() < 0.5 ? -1 : 1) *
+      (weather.mode === 'blizzard' ? 8 + Math.random() * 5 : weather.mode === 'brisk' ? 2.5 + Math.random() * 2 : Math.random() * 1.2);
+    if (weather.mode === 'blizzard' && state === 'play') showAlert('🌨️ BLIZZARD ROLLING IN — HOLD ONTO YOUR HAT', 2200);
+  }
+  weather.intensity += (weather.target - weather.intensity) * Math.min(1, dt * 0.45);
+  weather.wind += (weather.windTarget - weather.wind) * Math.min(1, dt * 0.35);
+}
+
+// ============================== SNOW FOOTPRINTS ==============================
+// Godzilla presses footprints into the snow as he moves; they fade after a few seconds.
+const fpGeo = new THREE.CircleGeometry(0.85, 12);
+fpGeo.rotateX(-Math.PI / 2);
+fpGeo.scale(1, 1, 1.55);   // elongated along the facing (+Z)
+const footprints = [];
+const FP_N = 48;
+for (let i = 0; i < FP_N; i++) {
+  const m = new THREE.Mesh(fpGeo, new THREE.MeshBasicMaterial({ color: 0x8fa3c0, transparent: true, opacity: 0, depthWrite: false }));
+  m.visible = false;
+  scene.add(m);
+  footprints.push({ m, life: 0 });
+}
+let fpCursor = 0;
+function spawnFootprint(side) {
+  if (state !== 'play') return;
+  const fp = footprints[fpCursor]; fpCursor = (fpCursor + 1) % FP_N;
+  const ry = gz.rotation.y;
+  const lx = side * 1.9, lz = 1.0;   // foot offset in model space (legs at ±1.9)
+  fp.m.position.set(
+    gz.position.x + Math.cos(ry) * lx + Math.sin(ry) * lz,
+    0.075,
+    gz.position.z - Math.sin(ry) * lx + Math.cos(ry) * lz
+  );
+  fp.m.rotation.y = ry + (Math.random() - 0.5) * 0.2;
+  fp.m.visible = true;
+  fp.life = 9;
+}
+function updateFootprints(dt) {
+  for (const fp of footprints) {
+    if (fp.life <= 0) continue;
+    fp.life -= dt;
+    if (fp.life <= 0) { fp.m.visible = false; fp.m.material.opacity = 0; continue; }
+    fp.m.material.opacity = 0.4 * Math.min(1, fp.life / 3);   // fade over the last 3s
+  }
+}
+
+// ============================== SNOWMAN (builds up as it snows) ==============================
+// A big snowman on the plaza west edge that assembles itself as snow accumulates —
+// blizzards build him much faster. Base → middle → head → face → arms → scarf → hat.
+const snowManMat = new THREE.MeshLambertMaterial({ color: 0xf3f7ff });
+const snowman = new THREE.Group();
+snowman.position.set(-40, 0, -22);
+snowman.rotation.y = Math.PI / 2;   // face the big tree
+scene.add(snowman);
+const smParts = [];
+function smAdd(mesh, th, s0) { mesh.visible = false; snowman.add(mesh); smParts.push({ mesh, th, s0: s0 || 1 }); return mesh; }
+{
+  const base = smAdd(new THREE.Mesh(new THREE.SphereGeometry(3.4, 14, 12), snowManMat), 0.04);
+  base.position.y = 2.9;
+  const mid = smAdd(new THREE.Mesh(new THREE.SphereGeometry(2.4, 14, 12), snowManMat), 0.34);
+  mid.position.y = 6.6;
+  const head = smAdd(new THREE.Mesh(new THREE.SphereGeometry(1.6, 14, 12), snowManMat), 0.58);
+  head.position.y = 9.6;
+  const coalMat = new THREE.MeshLambertMaterial({ color: 0x1c1e24 });
+  for (const sx of [-0.55, 0.55]) {
+    const eye = smAdd(new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), coalMat), 0.70);
+    eye.position.set(sx, 10.0, 1.38);
+  }
+  const btnY = [7.6, 6.2, 4.8], btnZ = [2.3, 2.35, 2.0];
+  for (let i = 0; i < 3; i++) {
+    const btn = smAdd(new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 6), coalMat), 0.70);
+    btn.position.set(0, btnY[i], btnZ[i]);
+  }
+  const nose = smAdd(new THREE.Mesh(new THREE.ConeGeometry(0.22, 1.1, 8), new THREE.MeshLambertMaterial({ color: 0xe8752a })), 0.76);
+  nose.rotation.x = Math.PI / 2; nose.position.set(0, 9.6, 2.0);
+  const stickMat = new THREE.MeshLambertMaterial({ color: 0x5a4632 });
+  for (const sx of [-1, 1]) {
+    const arm = smAdd(new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.13, 3.4, 6), stickMat), 0.82);
+    arm.position.set(sx * 2.6, 7.2, 0); arm.rotation.z = sx * -1.1;
+  }
+  const scarf = smAdd(new THREE.Mesh(new THREE.TorusGeometry(1.35, 0.28, 8, 14), new THREE.MeshLambertMaterial({ color: 0xc23b2e })), 0.88);
+  scarf.rotation.x = Math.PI / 2; scarf.position.y = 8.5;
+  const hatG = new THREE.Group();
+  const hc = new THREE.Mesh(new THREE.ConeGeometry(1.0, 1.7, 10), new THREE.MeshLambertMaterial({ color: 0xc23b2e }));
+  hc.position.y = 0.85; hatG.add(hc);
+  const hb = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.22, 8, 14), new THREE.MeshLambertMaterial({ color: 0xf2f0e6 }));
+  hb.rotation.x = Math.PI / 2; hatG.add(hb);
+  const pom2 = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), new THREE.MeshLambertMaterial({ color: 0xf2f0e6 }));
+  pom2.position.set(0, 1.75, -0.3); hatG.add(pom2);
+  hatG.position.set(0, 10.9, 0); hatG.rotation.z = 0.15;
+  smAdd(hatG, 0.94);
+}
+let snowAccum = 0, snowGrowth = 0;
+function updateSnowman(dt) {
+  if (state !== 'play') return;
+  snowAccum += dt * (0.5 + weather.intensity * 1.6);   // blizzards build him faster
+  snowGrowth = Math.min(1, snowAccum / 160);           // ~2.5–4 min of snow to full
+  for (const p of smParts) {
+    const k = Math.max(0, Math.min(1, (snowGrowth - p.th) / 0.09));
+    p.mesh.visible = k > 0;
+    p.mesh.scale.setScalar(k * p.s0);
+  }
 }
 
 // ============================== GIFTS ==============================
@@ -799,15 +942,18 @@ function startBeamHum() {
 function stopBeamHum() {
   if (beamHum) { try { beamHum.o.stop(); } catch (e) {} beamHum = null; }
 }
-function sfxBell(freq, t0, dur, peak) {
+function bellAt(freq, t, dur, peak) {   // absolute audio-clock scheduling (used by the music scheduler)
   if (!AC || muted) return;
-  const t = AC.currentTime + t0;
   const o = AC.createOscillator(); o.type = 'triangle'; o.frequency.value = freq;
   const o2 = AC.createOscillator(); o2.type = 'sine'; o2.frequency.value = freq * 2.76;
   const g = AC.createGain(); env(g, t, 0.004, peak, dur);
   const g2 = AC.createGain(); env(g2, t, 0.004, peak * 0.3, dur * 0.6);
   o.connect(g); g.connect(master); o2.connect(g2); g2.connect(master);
   o.start(t); o.stop(t + dur + 0.1); o2.start(t); o2.stop(t + dur + 0.1);
+}
+function sfxBell(freq, t0, dur, peak) {
+  if (!AC || muted) return;
+  bellAt(freq, AC.currentTime + t0, dur, peak);
 }
 function sfxJingle() {  // "ding ding ding-a"
   sfxBell(1318.5, 0, 0.3, 0.22);
@@ -867,14 +1013,58 @@ function timpani(t, vol) {
   o.connect(g); g.connect(master);
   o.start(t); o.stop(t + 0.4);
 }
-function scheduleLoop(t0) {
+// ---- full arrangement: March → Jingle-Bells verse → March with sleigh bells → bridge build ----
+function secMarch(t0, withBells) {
   for (const m of G_MEL) brassNote(m[0], t0 + m[1] * G_BEAT, m[2] * G_BEAT * 0.92, 0.16);
   for (let b = 0; b < G_LOOP - 0.24; b += 0.5) {
     const onBeat = (b % 1) < 0.01;
     brassNote(MN.A2, t0 + b * G_BEAT, 0.40 * G_BEAT, onBeat ? 0.14 : 0.08);
+    if (withBells && !onBeat) bellAt(1567.98, t0 + b * G_BEAT, 0.09, 0.035);   // sleigh-bell ticks
   }
   for (let b = 0; b < G_LOOP; b += 2) timpani(t0 + b * G_BEAT, 0.22);
-  return G_LOOP * G_BEAT;
+  return G_LOOP;
+}
+// Jingle Bells chorus (public domain, 1857) — bells lead, warm brass an octave below
+const JB_E = 659.26, JB_G = 784, JB_C = 523.25, JB_D = 587.33;
+const JB_MEL = [
+  [JB_E, 0, 1], [JB_E, 1, 1], [JB_E, 2, 2],
+  [JB_E, 4, 1], [JB_E, 5, 1], [JB_E, 6, 2],
+  [JB_E, 8, 1], [JB_G, 9, 1], [JB_C, 10, 1.5], [JB_D, 11.5, 0.5], [JB_E, 12, 3.5]
+];
+const JB_LEN = 16;
+function secJingle(t0) {
+  for (const m of JB_MEL) {
+    bellAt(m[0], t0 + m[1] * G_BEAT, m[2] * G_BEAT * 0.9, 0.11);
+    brassNote(m[0] / 2, t0 + m[1] * G_BEAT, m[2] * G_BEAT * 0.9, 0.05);
+  }
+  for (let b = 0; b < JB_LEN; b += 1) {
+    brassNote(MN.C3, t0 + b * G_BEAT, 0.45 * G_BEAT, (b % 2 === 0) ? 0.10 : 0.06);
+  }
+  for (let b = 0; b < JB_LEN; b += 4) timpani(t0 + b * G_BEAT, 0.18);
+  for (let b = 0; b < JB_LEN; b += 0.5) bellAt(2093, t0 + b * G_BEAT, 0.07, 0.028);   // sleigh eighths
+  return JB_LEN;
+}
+function secBridge(t0) {   // timpani roll + C-B-A run that launches back into the march
+  for (let i = 0; i < 8; i++) timpani(t0 + i * 0.5 * G_BEAT, 0.12 + i * 0.02);
+  const run = [MN.C4, MN.B3, MN.A3, MN.G3];
+  for (let rep = 0; rep < 2; rep++) for (let i = 0; i < 4; i++) {
+    brassNote(run[i], t0 + (4 + rep * 2 + i * 0.5) * G_BEAT, 0.45 * G_BEAT, 0.15);
+  }
+  bellAt(1567.98, t0 + 7.5 * G_BEAT, 0.4, 0.10);
+  bellAt(2093, t0 + 7.75 * G_BEAT, 0.4, 0.10);
+  return 8;
+}
+let secIdx = 0;
+const SECTIONS = [
+  t => secMarch(t, false),
+  t => secJingle(t),
+  t => secMarch(t, true),
+  t => secBridge(t)
+];
+function scheduleLoop(t0) {
+  const sec = SECTIONS[secIdx];
+  secIdx = (secIdx + 1) % SECTIONS.length;
+  return sec(t0) * G_BEAT;
 }
 let musicOn = false, musicTimer = null, musicNextT = 0;
 function musicTick() {
@@ -988,15 +1178,37 @@ addEventListener('keyup', e => { keys[e.code] = false; });
 // ============================== ABILITIES ==============================
 // --- atomic breath ---
 const BEAM = { len: 210, dmg: 58, r: 1.1 };
-let beamState = 'idle', chargeT = 0, fireT = 0, cdT = 0, chargeHeld = false;
+// Full-charge Christmas beam: red/green candy-cane blast, much stronger than the regular one.
+const XMAS = { len: 265, dmg: 235, r: 2.6, dur: 2.2 };
+let beamState = 'idle', chargeT = 0, fireT = 0, cdT = 0, chargeHeld = false, lastFireTier = 'none';
 const CHARGE_MAX = 1.2;
 let beamDmg = BEAM.dmg, beamLen = BEAM.len, beamR = BEAM.r;
 const beamGroup = new THREE.Group();
+let candyTex = null, beamStripe = null;
+function makeCandyTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d');
+  g.fillStyle = '#19d94e'; g.fillRect(0, 0, 64, 64);            // green base
+  g.strokeStyle = '#ff2438'; g.lineWidth = 11;                   // red diagonal stripes
+  for (let i = -1; i < 4; i++) { g.beginPath(); g.moveTo(i * 24 - 16, 72); g.lineTo(i * 24 + 40, -8); g.stroke(); }
+  g.strokeStyle = '#fff7ea'; g.lineWidth = 4;                    // white candy highlights
+  for (let i = -1; i < 4; i++) { g.beginPath(); g.moveTo(i * 24 + 2, 72); g.lineTo(i * 24 + 58, -8); g.stroke(); }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
 {
   const core = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0xcfeeff, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
   const glow = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0x3399ff, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
   core.name = 'core'; glow.name = 'glow';
   beamGroup.add(core); beamGroup.add(glow);
+  // candy-cane stripe shell — hidden unless the full-charge Christmas beam fires
+  candyTex = makeCandyTexture();
+  candyTex.repeat.set(2, 7);
+  beamStripe = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 12, 1, true), new THREE.MeshBasicMaterial({ map: candyTex, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide }));
+  beamStripe.scale.set(1.3, 1.01, 1.3);
+  beamStripe.visible = false;
+  beamGroup.add(beamStripe);
   beamGroup.visible = false;
   scene.add(beamGroup);
 }
@@ -1017,14 +1229,34 @@ function beamRelease() {
   chargeHeld = false;
 }
 function startFire() {
-  const ch = Math.min(chargeT / CHARGE_MAX, 1);
-  beamDmg = BEAM.dmg * (0.85 + 0.65 * ch);
-  beamLen = BEAM.len * (0.85 + 0.15 * ch);
-  beamR = BEAM.r * (0.9 + 0.35 * ch);
+  const xmas = chargeT >= CHARGE_MAX - 0.001;
+  if (xmas) {
+    // FULL-CHARGE CHRISTMAS BEAM — red/green candy-cane blast, very powerful
+    beamDmg = XMAS.dmg; beamLen = XMAS.len; beamR = XMAS.r; fireT = XMAS.dur;
+    lastFireTier = 'xmas';
+    beamGroup.children[0].material.color.setHex(0xff5566);   // core → red-hot
+    beamGroup.children[1].material.color.setHex(0x33ff77);   // glow → green
+    beamStripe.visible = true;
+    showAlert('🎅 CHRISTMAS BEAM — MUST. IT. UP.', 1600);
+    sfxJingle();
+    if (AC && !muted) { bellAt(1567.98, AC.currentTime + 0.05, 0.3, 0.16); bellAt(2093, AC.currentTime + 0.18, 0.4, 0.14); }
+  } else {
+    // Tap / partial charge: the regular blast — a little more powerful than before,
+    // scaling gently with how long the button was held.
+    const ch = Math.min(chargeT / CHARGE_MAX, 1);
+    beamDmg = 62 + 16 * ch;
+    beamLen = BEAM.len * (0.92 + 0.08 * ch);
+    beamR = BEAM.r * (0.95 + 0.2 * ch);
+    fireT = 1.5;
+    lastFireTier = 'normal';
+    beamGroup.children[0].material.color.setHex(0xcfeeff);
+    beamGroup.children[1].material.color.setHex(0x3399ff);
+    beamStripe.visible = false;
+    beamLight.color.setHex(0x66aaff);
+  }
   // Fire along Godzilla's CURRENT facing (set by the move stick) — do NOT snap to the
   // camera. Snapping made him whirl back to the camera direction on every shot, so
   // steering to a new heading then firing would snap back to the old one. Now: steer = aim.
-  fireT = 1.5;
   beamState = 'fire';
   $('beambtn').classList.remove('charge');
   $('beambtn').classList.add('fire');
@@ -1035,7 +1267,9 @@ function endFire() {
   beamState = 'idle'; cdT = 0.9;
   $('beambtn').classList.remove('fire');
   beamGroup.visible = false;
+  beamStripe.visible = false;
   beamLight.intensity = 0;
+  beamLight.color.setHex(0x66aaff);
   stopBeamHum();
 }
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _dir = new THREE.Vector3();
@@ -1058,8 +1292,15 @@ function updateBeam(dt) {
   beamGroup.rotateX(Math.PI / 2);
   const pulse = 0.85 + Math.sin(gameT * 40) * 0.15;
   beamGroup.children[0].scale.x = beamGroup.children[0].scale.z = pulse;
+  if (lastFireTier === 'xmas') {
+    // candy-cane stripes chase along the beam; the glow alternates red/green
+    candyTex.offset.y = (candyTex.offset.y - dt * 2.2) % 1;
+    const mix = (Math.sin(gameT * 14) + 1) / 2;
+    beamGroup.children[1].material.color.setRGB(0.1 + mix * 0.9, 0.9 - mix * 0.55, 0.25 + mix * 0.1);
+    beamLight.color.setHex(mix > 0.5 ? 0xff5544 : 0x44ff88);
+  }
   beamLight.position.copy(_v1).lerp(_v2, 0.3);
-  beamLight.intensity = 2.2 * pulse;
+  beamLight.intensity = (lastFireTier === 'xmas' ? 3.4 : 2.2) * pulse;
   updateBeamDamage(dt);
   if (fireT <= 0) endFire();
 }
@@ -1104,10 +1345,11 @@ function updateBeamDamage(dt) {
 
 // --- tail whip ---
 const TAIL_R = 27;
-let tailState = 'idle', tailT = 0;
+let tailState = 'idle', tailT = 0, tailHitDone = false;
+const TAIL_DUR = 0.55;
 function tailPress() {
   if (state !== 'play' || tailState !== 'idle' || beamState !== 'idle' || stompState !== 'idle') return;
-  tailState = 'spin'; tailT = 0.55;
+  tailState = 'spin'; tailT = TAIL_DUR;
   sfxWhoosh();
 }
 function sfxWhoosh() {
@@ -1120,10 +1362,33 @@ function sfxWhoosh() {
   const g = AC.createGain(); g.gain.value = 0.3;
   s.connect(f); f.connect(g); g.connect(master); s.start(t);
 }
+// The whip is a traveling wave down the tail pivot — the BODY keeps its heading,
+// so the player can keep moving forward while the tail animation plays.
 function updateTail(dt) {
-  if (tailState !== 'spin') return;
+  const segs = tailGroup.userData.segs;
+  if (tailState !== 'spin') {
+    // gentle idle sway so the tail never looks frozen
+    if (segs) for (let i = 0; i < segs.length; i++) {
+      const s = segs[i], w = Math.sin(gameT * 1.6 - i * 0.55) * 0.10 * (i + 1) / segs.length;
+      s.mesh.position.x = s.baseX + w; s.fin.position.x = s.baseX + w;
+      s.mesh.position.y = s.baseY; s.fin.position.y = s.finY;
+      s.mesh.position.z = s.baseZ; s.fin.position.z = s.finZ;
+    }
+    tailGroup.rotation.y = 0;
+    return;
+  }
   tailT -= dt;
-  gz.rotation.y += dt * 14;
+  const k = 1 - Math.max(0, tailT) / TAIL_DUR;           // 0 → 1 over the whip
+  const swing = Math.sin(k * Math.PI) * 1.9;             // sweep out and back
+  tailGroup.rotation.y = swing;
+  if (segs) for (let i = 0; i < segs.length; i++) {
+    // traveling wave: each segment lags a bit behind the pivot sweep
+    const lag = Math.sin(k * Math.PI * 2 - i * 0.7) * 0.55 * (i / segs.length) * Math.sin(k * Math.PI);
+    const s = segs[i];
+    s.mesh.position.x = s.baseX + lag; s.fin.position.x = s.baseX + lag;
+    s.mesh.position.y = s.baseY + Math.abs(lag) * 0.25; s.fin.position.y = s.finY + Math.abs(lag) * 0.25;
+    s.mesh.position.z = s.baseZ; s.fin.position.z = s.finZ;
+  }
   if (tailT <= 0.28 && !tailHitDone) {
     tailHitDone = true;
     let n = 0;
@@ -1140,9 +1405,8 @@ function updateTail(dt) {
     sfxBoom();
     if (n > 0) updateHUD();
   }
-  if (tailT <= 0) { tailState = 'idle'; tailHitDone = false; }
+  if (tailT <= 0) { tailState = 'idle'; tailHitDone = false; tailGroup.rotation.y = 0; }
 }
-let tailHitDone = false;
 
 // --- stomp ---
 const STOMP_R = 40;
@@ -1325,7 +1589,8 @@ function updateArrow() {
 }
 
 // ============================== UPDATE LOOP ==============================
-let moveSpeed = 0, walkAmt = 0;
+let moveSpeed = 0, walkAmt = 0, strideT = 0, footSide = 1;
+const WALK_MAX = 9.5, RUN_MIN = 0.88, RUN_MAX = 17.5;
 function update(dt) {
   gameT += dt;
   if (state === 'play') {
@@ -1357,13 +1622,24 @@ function update(dt) {
     while (dr > Math.PI) dr -= Math.PI * 2;
     while (dr < -Math.PI) dr += Math.PI * 2;
     gz.rotation.y += dr * Math.min(1, dt * 7);
-    moveSpeed = 13 * mag;
+    // Walk/run tiers: partial stick = walk, near-full stick = run. The speed eases
+    // toward the target so the change of pace is a smooth transition, not a jump.
+    let targetSpeed;
+    if (mag >= RUN_MIN) targetSpeed = WALK_MAX + (RUN_MAX - WALK_MAX) * ((mag - RUN_MIN) / (1 - RUN_MIN));
+    else targetSpeed = WALK_MAX * (mag / RUN_MIN);
+    moveSpeed += (targetSpeed - moveSpeed) * Math.min(1, dt * 5);
     gz.position.x += Math.sin(gz.rotation.y) * moveSpeed * dt;
     gz.position.z += Math.cos(gz.rotation.y) * moveSpeed * dt;
-    walkAmt += dt * 9;
+    walkAmt += dt * (3.5 + moveSpeed * 0.85);   // stride rate follows speed — a run looks like a run
+    // snow footprints: one press every ~4.6m of travel, alternating feet
+    if (moveSpeed > 2) {
+      strideT += moveSpeed * dt;
+      if (strideT > 4.6) { strideT = 0; footSide *= -1; spawnFootprint(footSide); }
+    }
   } else {
     moveSpeed *= Math.pow(0.001, dt);
     walkAmt += dt * 2;
+    strideT = 0;
   }
   // keyboard abilities
   if (keys.Space) { if (!keys._spaceLatched) { keys._spaceLatched = true; beamPress(); } }
@@ -1395,16 +1671,18 @@ function update(dt) {
     }
   }
 
-  // ---- walk / idle animation ----
+  // ---- walk / run / idle animation ----
   const wp = Math.sin(walkAmt);
-  legL.rotation.x = wp * 0.55 * Math.min(1, moveSpeed / 8);
-  legR.rotation.x = -wp * 0.55 * Math.min(1, moveSpeed / 8);
-  armL.rotation.x = -wp * 0.3;
-  armR.rotation.x = wp * 0.3;
-  torso.rotation.z = Math.sin(gameT * 1.4) * 0.02 + wp * 0.03 * Math.min(1, moveSpeed / 8);
+  const swingAmp = Math.min(1, moveSpeed / 8);
+  legL.rotation.x = wp * 0.55 * swingAmp;
+  legR.rotation.x = -wp * 0.55 * swingAmp;
+  armL.rotation.x = -wp * (0.22 + moveSpeed * 0.012);
+  armR.rotation.x = wp * (0.22 + moveSpeed * 0.012);
+  torso.rotation.z = Math.sin(gameT * 1.4) * 0.02 + wp * 0.03 * swingAmp;
+  torso.rotation.x = Math.min(0.16, moveSpeed * 0.009);   // forward lean at a run
   head.rotation.y = Math.sin(gameT * 0.7) * 0.12;
-  head.rotation.x = Math.sin(gameT * 1.1) * 0.05 - 0.05;
-  gz.position.y = stompY + Math.abs(wp) * 0.15 * Math.min(1, moveSpeed / 8);
+  head.rotation.x = Math.sin(gameT * 1.1) * 0.05 - 0.05 - Math.min(0.08, moveSpeed * 0.005);
+  gz.position.y = stompY + Math.abs(wp) * (0.12 + moveSpeed * 0.004) * swingAmp;
   blob.position.set(gz.position.x, 0.06, gz.position.z);
   blob.scale.setScalar(1 - stompY * 0.02);
 
@@ -1483,6 +1761,8 @@ function update(dt) {
 
   // ---- snow ----
   updateSnow(dt, gameT);
+  updateSnowman(dt);
+  updateFootprints(dt);
 
   // ---- win sequence: fireworks + slow orbit, overlay after 1.8s ----
   if (state === 'won') {
@@ -1569,6 +1849,21 @@ window.G = {
   get timeLeft() { return Math.round(timeLeft * 10) / 10; },
   get pos() { return [Math.round(gz.position.x), Math.round(gz.position.z)]; },
   get beamState() { return beamState; },
+  get beamTier() { return lastFireTier; },
+  get moveSpeed() { return Math.round(moveSpeed * 10) / 10; },
+  get weatherMode() { return weather.mode; },
+  get snowGrowth() { return Math.round(snowGrowth * 100) / 100; },
+  get musicOn() { return musicOn; },
+  get musicSection() { return secIdx; },
+  _tailGroup() { return tailGroup; },
+  forceWeather(m) { weather.mode = m; weather.t = 0; weather.dur = 60; weather.target = m === 'blizzard' ? 1 : m === 'brisk' ? 0.7 : 0.35; weather.windTarget = (Math.random() < 0.5 ? -1 : 1) * (m === 'blizzard' ? 9 : m === 'brisk' ? 3 : 0.6); },
+  setSnow(v) { snowAccum = v; },
+  _beamParams() { return { tier: lastFireTier, dmg: Math.round(beamDmg), len: Math.round(beamLen), r: Math.round(beamR * 100) / 100, stripe: beamStripe.visible }; },
+  _weatherParams() { return { mode: weather.mode, intensity: Math.round(weather.intensity * 100) / 100, wind: Math.round(weather.wind * 10) / 10 }; },
+  _snowmanParams() { return { growth: Math.round(snowGrowth * 100) / 100, visible: smParts.filter(p => p.mesh.visible).length, total: smParts.length }; },
+  _footprintsActive() { return footprints.filter(f => f.life > 0).length; },
+  _forceSection(i) { secIdx = i; },
+  _schedAt(t) { return scheduleLoop(t); },   // test hook: schedule one section at absolute time t, returns seconds
   get tailState() { return tailState; },
   get stompState() { return stompState; },
   get stompCD() { return Math.round(stompCD * 10) / 10; },
