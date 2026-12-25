@@ -923,7 +923,7 @@ muzzle.position.set(0, -0.5, 2.3);
 head.add(muzzle);
 
 function beamPress() {
-  if (state !== 'play' || beamState !== 'idle' || tailState !== 'idle' || stompState !== 'idle') return;
+  if (state !== 'play' || beamState !== 'idle' || tailState !== 'idle' || stompState !== 'idle' || cdT > 0) return;
   beamState = 'charge'; chargeT = 0; chargeHeld = true;
   $('beambtn').classList.add('charge');
   sfxCharge();
@@ -1257,9 +1257,11 @@ function update(dt) {
   const mag = Math.min(1, Math.hypot(ix, iy));
   const moving = state === 'play' && mag > 0.15 && beamState !== 'fire' && stompState === 'idle';
   if (moving) {
+    // Camera-relative movement: stick up = away from camera, stick right = screen right.
+    // Camera forward (into screen) = (-sin(camYaw), -cos(camYaw)); screen right = (cos(camYaw), -sin(camYaw)).
+    // Target facing angle = camYaw + PI - atan2(ix, -iy)  [atan2(ix,-iy): up=0, right=+PI/2, down=PI, left=-PI/2]
     const ang = Math.atan2(ix, -iy);
-    const worldAng = ang + camYaw;
-    const targetRot = worldAng;
+    const targetRot = camYaw + Math.PI - ang;
     // turn toward movement direction
     let dr = targetRot - gz.rotation.y;
     while (dr > Math.PI) dr -= Math.PI * 2;
@@ -1480,6 +1482,8 @@ window.G = {
   get tailState() { return tailState; },
   get stompState() { return stompState; },
   get stompCD() { return Math.round(stompCD * 10) / 10; },
+  get camYaw() { return Math.round(camYaw * 1000) / 1000; },
+  get camPitch() { return Math.round(camPitch * 1000) / 1000; },
   get destroyed() { return destroyedCount; },
   get errors() { return window.__errors; },
   start() { startGame(); },
