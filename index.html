@@ -1255,7 +1255,9 @@ function update(dt) {
   if (keys.KeyA || keys.ArrowLeft) ix -= 1;
   if (keys.KeyD || keys.ArrowRight) ix += 1;
   const mag = Math.min(1, Math.hypot(ix, iy));
-  const moving = state === 'play' && mag > 0.15 && beamState !== 'fire' && stompState === 'idle';
+  // Movement + steering allowed during beam fire: the beam fires along the facing and
+  // recomputes from the muzzle every frame, so walking/turning sweeps it across buildings.
+  const moving = state === 'play' && mag > 0.15 && stompState === 'idle';
   if (moving) {
     // Camera-relative movement: stick up = away from camera, stick right = screen right.
     // Camera forward (into screen) = (-sin(camYaw), -cos(camYaw)); screen right = (cos(camYaw), -sin(camYaw)).
