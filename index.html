@@ -1,0 +1,1531 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0a0e1a">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<title>Godzilla Christmas — Holiday Rampage</title>
+<style>
+html,body{margin:0;padding:0;position:fixed;inset:0;overflow:hidden;background:#0a0e1a;
+touch-action:none;overscroll-behavior:none;-webkit-tap-highlight-color:transparent;
+user-select:none;-webkit-user-select:none;font-family:'Segoe UI',system-ui,-apple-system,sans-serif;}
+#game{position:absolute;inset:0;}
+#game canvas{display:block;}
+.hud{position:fixed;z-index:10;color:#e8f0ff;pointer-events:none;}
+#topbar{top:calc(10px + env(safe-area-inset-top));left:calc(12px + env(safe-area-inset-left));
+right:calc(12px + env(safe-area-inset-right));display:flex;align-items:flex-start;gap:10px;}
+#scorebox{min-width:118px;}
+#score{font-size:15px;font-weight:800;letter-spacing:1px;text-shadow:0 1px 6px #000;}
+#score b{color:#ffd54a;}
+#timer{font-size:12px;font-weight:700;letter-spacing:1px;color:#bfe3ff;text-shadow:0 1px 4px #000;margin-top:2px;}
+#timer.hurry{color:#ff6a5a;animation:pulse .5s infinite alternate;}
+#devwrap{flex:1;max-width:340px;}
+#devlabel{font-size:10px;font-weight:700;letter-spacing:2px;text-align:right;opacity:.9;text-shadow:0 1px 4px #000;margin-bottom:3px;}
+#devlabel b{color:#7dff9e;}
+#devbar{height:9px;background:rgba(16,24,40,.85);border:1px solid #39445f;border-radius:6px;overflow:hidden;}
+#devfill{height:100%;width:0%;background:linear-gradient(90deg,#2eb85c,#7dff9e,#ffd54a);transition:width .2s;}
+#mutebtn{pointer-events:auto;background:rgba(16,24,40,.8);border:1px solid #39445f;color:#e8f0ff;
+border-radius:10px;font-size:16px;width:42px;height:34px;line-height:1;padding:0;}
+#joybase{position:fixed;z-index:9;width:118px;height:118px;margin:-59px 0 0 -59px;border-radius:50%;
+border:2px solid rgba(160,200,255,.4);background:rgba(20,32,56,.3);display:none;pointer-events:none;}
+#joyknob{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;
+border-radius:50%;background:rgba(160,200,255,.5);box-shadow:0 0 14px rgba(130,180,255,.5);}
+#beambtn{position:fixed;z-index:11;right:calc(20px + env(safe-area-inset-right));
+bottom:calc(30px + env(safe-area-inset-bottom));width:98px;height:98px;border-radius:50%;
+background:radial-gradient(circle at 35% 30%,#8fd9ff,#1259a8 72%);border:3px solid #a5e4ff;
+box-shadow:0 0 26px rgba(80,170,255,.55);color:#eaffff;font-weight:800;font-size:12px;letter-spacing:1px;
+line-height:1.25;text-align:center;display:none;padding:0;font-family:inherit;}
+#beambtn.charge{animation:pulse .35s infinite alternate;}
+#beambtn.fire{box-shadow:0 0 46px rgba(140,220,255,.95);border-color:#fff;}
+#beambtn.cd{filter:grayscale(.85);opacity:.55;}
+.abtn{position:fixed;z-index:11;width:70px;height:70px;border-radius:50%;border:2px solid;
+font-weight:800;font-size:9px;letter-spacing:.5px;line-height:1.15;text-align:center;display:none;
+padding:0;font-family:inherit;color:#fff;}
+.abtn.off{filter:grayscale(.9);opacity:.4;}
+#tailbtn{right:calc(134px + env(safe-area-inset-right));bottom:calc(34px + env(safe-area-inset-bottom));
+background:radial-gradient(circle at 35% 30%,#ffcf7d,#b25a12 72%);border-color:#ffd9a0;box-shadow:0 0 14px rgba(255,150,50,.4);}
+#stompbtn{right:calc(220px + env(safe-area-inset-right));bottom:calc(34px + env(safe-area-inset-bottom));
+background:radial-gradient(circle at 35% 30%,#ffe27d,#a87b12 72%);border-color:#fff0b0;box-shadow:0 0 14px rgba(255,210,80,.4);}
+@keyframes pulse{from{transform:scale(1)}to{transform:scale(1.07)}}
+.overlay{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;
+justify-content:center;text-align:center;color:#e8f0ff;background:rgba(5,9,18,.86);
+padding:calc(24px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom));}
+.overlay h1{font-size:min(9vw,44px);margin:0 0 6px;letter-spacing:3px;}
+.overlay p{margin:6px 0;font-size:14px;opacity:.85;max-width:440px;line-height:1.55;}
+.bigbtn{margin-top:22px;padding:16px 34px;font-size:17px;font-weight:800;letter-spacing:2px;color:#08130c;
+background:linear-gradient(180deg,#9dffb0,#2eb85c);border:none;border-radius:14px;
+box-shadow:0 0 28px rgba(70,220,120,.55);font-family:inherit;}
+.stats{font-size:16px;line-height:1.9;}
+.stats b{color:#ffd54a;}
+/* --- start screen: title -> CTA -> scrollable instructions (CTA stays ~45% mid-screen) --- */
+#startov{background:rgba(5,9,18,.93);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);}
+.title3d{flex-shrink:0;text-align:center;margin:0 0 12px;perspective:700px;user-select:none;-webkit-user-select:none;}
+.title3d .t1{
+ display:block;font-size:min(10.5vw,50px);font-weight:900;letter-spacing:4px;line-height:1.05;
+ background:linear-gradient(180deg,#fff3d6 0%,#ffd98a 28%,#ff8a5c 55%,#e0342a 78%,#7e1410 100%);
+ -webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;
+ transform:rotateX(14deg);transform-origin:50% 100%;
+ text-shadow:0 2px 0 #a3231d,0 4px 0 #8a1e16,0 6px 0 #6e1710,0 8px 3px rgba(0,0,0,.55),
+  0 11px 24px rgba(0,0,0,.6),0 0 30px rgba(255,90,60,.6),0 0 64px rgba(255,60,40,.3);
+ animation:titleFloat 4s ease-in-out infinite;
+}
+.title3d .t2{
+ display:block;font-size:min(4.6vw,17px);font-weight:800;letter-spacing:5px;margin-top:9px;
+ background:linear-gradient(180deg,#eafff0 0%,#7dff9e 45%,#1d9e50 100%);
+ -webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;
+ text-shadow:0 0 16px rgba(70,220,120,.55),0 1px 3px #000;
+}
+.title3d .t3{display:block;font-size:min(3.4vw,12px);letter-spacing:3px;color:#9fb6d8;margin-top:7px;opacity:.85;}
+@keyframes titleFloat{0%,100%{transform:rotateX(14deg) translateY(0)}50%{transform:rotateX(14deg) translateY(-5px)}}
+.desc-scroll{
+ flex:0 1 auto;min-height:0;max-height:26vh;width:100%;max-width:460px;overflow-y:auto;
+ -webkit-overflow-scrolling:touch;padding:6px 12px;background:rgba(10,18,32,.35);
+ border:1px solid rgba(120,160,220,.18);border-radius:12px;
+ scrollbar-width:thin;scrollbar-color:#3d5a8a rgba(16,24,40,.4);
+}
+.desc-scroll p{margin:8px 0;font-size:13.5px;opacity:.9;max-width:none;line-height:1.6;text-align:left;}
+.desc-scroll p.kbd{opacity:.6;font-size:12px;text-align:center;}
+.desc-scroll::-webkit-scrollbar{width:5px;}
+.desc-scroll::-webkit-scrollbar-thumb{background:#3d5a8a;border-radius:3px;}
+.desc-scroll::-webkit-scrollbar-track{background:rgba(16,24,40,.4);border-radius:3px;}
+#startov #startbtn{flex-shrink:0;margin:16px 0;animation:ctaPulse 1.6s ease-in-out infinite;}
+@keyframes ctaPulse{0%,100%{transform:scale(1);box-shadow:0 0 28px rgba(70,220,120,.55)}50%{transform:scale(1.045);box-shadow:0 0 46px rgba(120,255,160,.9)}}
+#nextgift{font-size:10px;font-weight:700;letter-spacing:1px;text-align:right;opacity:.9;margin-top:5px;color:#ffd54a;text-shadow:0 1px 4px #000;}
+#winov h1{color:#7dff9e;text-shadow:0 0 22px rgba(70,220,120,.8),0 0 50px rgba(255,80,60,.4);}
+#loseov h1{color:#ff6a5a;text-shadow:0 0 22px rgba(255,60,40,.85);}
+#loseov .stats b{color:#ff9d8a;}
+#alertbox{position:fixed;z-index:12;top:20%;left:50%;transform:translateX(-50%);width:92%;
+font-size:min(5vw,24px);font-weight:800;letter-spacing:2px;color:#ffd54a;text-align:center;
+text-shadow:0 0 18px rgba(255,180,60,.8),0 2px 6px #000;opacity:0;transition:opacity .3s;pointer-events:none;}
+#alertbox.show{opacity:1;}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="joybase"><div id="joyknob"></div></div>
+<div class="hud" id="topbar">
+  <div id="scorebox">
+    <div id="score">SCORE <b id="scoreval">0</b></div>
+    <div id="timer">🎁 0/12 · 0:00</div>
+  </div>
+  <div id="devwrap">
+    <div id="devlabel">CHRISTMAS SPIRIT <b id="devpct">0%</b></div>
+    <div id="devbar"><div id="devfill"></div></div>
+    <div id="nextgift">🎁 NEAREST GIFT —</div>
+  </div>
+  <button id="mutebtn">🔊</button>
+</div>
+<div id="alertbox"></div>
+<button id="beambtn">HOLD:<br>ATOMIC<br>BREATH</button>
+<button id="tailbtn" class="abtn">TAIL<br>WHIP</button>
+<button id="stompbtn" class="abtn">STOMP</button>
+
+<div class="overlay" id="startov">
+  <div class="title3d">
+    <span class="t1">GODZILLA</span>
+    <span class="t2">❄ CHRISTMAS ❄</span>
+    <span class="t3">A HOLIDAY RAMPAGE · BioGoji, 1989</span>
+  </div>
+  <button class="bigbtn" id="startbtn">▶ START THE RAMPAGE</button>
+  <div class="desc-scroll">
+    <p>🎄 Christmas Eve, 1989. The city's <b>12 gifts</b> are scattered across downtown — and the only one big enough to recover them all is <b>you</b>. Santa hat on, snow falling, rampage responsibly-ish.</p>
+    <p>🎁 <b>Collect every gift</b> (walk into the glowing ones — follow the light beams). Collect all 12 to win. Buildings and cars are just for score.</p>
+    <p>🕹 <b>Move:</b> drag anywhere on the LEFT half of the screen (floating joystick). <b>Camera:</b> drag the RIGHT half. <b>Actions</b> fire in the direction Godzilla faces.</p>
+    <p>☢️ <b>ATOMIC BREATH</b> — hold to charge, release to fire (auto-fires at full charge). Levels buildings along the beam.</p>
+    <p>🌀 <b>TAIL WHIP</b> — 360° sweep, free, smashes everything within reach.</p>
+    <p>💥 <b>STOMP</b> — jump-slam shockwave. 5s cooldown.</p>
+    <p class="kbd">⌨ Keyboard: WASD/arrows move · hold Space = breath · E = tail · F = stomp</p>
+  </div>
+</div>
+
+<div class="overlay" id="winov" style="display:none">
+  <h1>🎄 MERRY CHRISTMAS 🎄</h1>
+  <p>All 12 gifts recovered. The city sleeps safe — and Godzilla gets his name in the holiday cards.</p>
+  <div class="stats" id="winstats"></div>
+  <button class="bigbtn" id="againbtn">⟳ PLAY AGAIN</button>
+</div>
+
+<div class="overlay" id="loseov" style="display:none">
+  <h1>🕛 MIDNIGHT</h1>
+  <p>The clock struck twelve... the gifts remain lost in the snow. Godzilla roars into the blizzard.</p>
+  <div class="stats" id="losestats"></div>
+  <button class="bigbtn" id="retrybtn">⟳ TRY AGAIN</button>
+</div>
+
+<div class="overlay" id="err" style="display:none">
+  <h1>OOPS</h1><p>Could not load the 3D engine. Check your connection and reload.</p>
+  <button class="bigbtn" onclick="location.reload()">RELOAD</button>
+</div>
+
+<script type="module">
+/* Godzilla Christmas — Holiday Rampage. BioGoji (Godzilla vs. Biollante, 1989) in a snowbound city.
+   Single file, no build step. Three.js r165 bundled locally (three.module.js), CDN fallback. */
+window.__errors = [];
+addEventListener('error', e => window.__errors.push(String((e && e.message) || e)));
+
+let THREE;
+try { THREE = await import('./three.module.js'); }
+catch (e) {
+  try { THREE = await import('https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.module.js'); }
+  catch (e2) { document.getElementById('err').style.display = 'flex'; throw e2; }
+}
+
+// ============================== CORE ==============================
+const N = 12, BLOCK = 44, HALF = N * BLOCK / 2;
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+renderer.setSize(innerWidth, innerHeight);
+document.getElementById('game').appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0a0e1a);
+scene.fog = new THREE.Fog(0x0a0e1a, 140, 560);
+const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 1000);
+scene.add(new THREE.HemisphereLight(0x5a6b8f, 0x1a2030, 1.15));
+const moonLight = new THREE.DirectionalLight(0xa8bdd8, 0.7);
+moonLight.position.set(-120, 220, -160);
+scene.add(moonLight);
+
+// stars + moon
+{
+  const g = new THREE.BufferGeometry(), p = [];
+  for (let i = 0; i < 500; i++) {
+    const a = Math.random() * Math.PI * 2, e = Math.random() * Math.PI * 0.45 + 0.08, r = 700;
+    p.push(Math.cos(a) * Math.cos(e) * r, Math.sin(e) * r, Math.sin(a) * Math.cos(e) * r);
+  }
+  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+  scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0xcdd8ff, size: 1.6, sizeAttenuation: false, fog: false })));
+  const moon = new THREE.Mesh(new THREE.SphereGeometry(26, 20, 20), new THREE.MeshBasicMaterial({ color: 0xf4f6e8, fog: false }));
+  moon.position.set(-320, 380, -420);
+  scene.add(moon);
+}
+
+// ============================== TEXTURES ==============================
+function makeGroundTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#d9e2ee'; g.fillRect(0, 0, 256, 256);            // snow base
+  for (let i = 0; i < 900; i++) { g.fillStyle = 'rgba(255,255,255,' + (0.15 + Math.random() * 0.3) + ')'; g.fillRect(Math.random() * 256, Math.random() * 256, 1.6, 1.6); }
+  const rw = 58;
+  g.fillStyle = '#b6c2d2';                                          // plowed ice roads
+  g.fillRect(0, 0, rw, 256); g.fillRect(256 - rw, 0, rw, 256);
+  g.fillRect(0, 0, 256, rw); g.fillRect(0, 256 - rw, 256, rw);
+  g.strokeStyle = 'rgba(255,255,255,0.75)'; g.lineWidth = 2.5; g.setLineDash([12, 16]);
+  g.beginPath(); g.moveTo(rw / 2, 0); g.lineTo(rw / 2, 256); g.stroke();
+  g.beginPath(); g.moveTo(256 - rw / 2, 0); g.lineTo(256 - rw / 2, 256); g.stroke();
+  g.beginPath(); g.moveTo(0, rw / 2); g.lineTo(256, rw / 2); g.stroke();
+  g.beginPath(); g.moveTo(0, 256 - rw / 2); g.lineTo(256, 256 - rw / 2); g.stroke();
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(N, N); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+function makeWinTex(bg, win, lit) {
+  const c = document.createElement('canvas'); c.width = 64; c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = bg; g.fillRect(0, 0, 64, 128);
+  for (let y = 6; y < 122; y += 12) for (let x = 5; x < 58; x += 11) {
+    const r = Math.random();
+    g.fillStyle = r < lit ? win : (r < lit + 0.2 ? '#2a3140' : '#161b26');
+    g.fillRect(x, y, 7, 8);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const winTexes = [
+  makeWinTex('#232a38', '#ffd98a', 0.4),
+  makeWinTex('#1d2430', '#ffcf7d', 0.32),
+  makeWinTex('#2a2733', '#ffe4a8', 0.45),
+];
+function buildingMaterial(h) {
+  const t = winTexes[(Math.random() * winTexes.length) | 0].clone();
+  t.needsUpdate = true;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(Math.max(1, Math.round(h / 26)), Math.max(1, Math.round(h / 22)));
+  return new THREE.MeshLambertMaterial({ map: t });
+}
+function glowTex(inner, outer) {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const gr = g.createRadialGradient(32, 32, 2, 32, 32, 30);
+  gr.addColorStop(0, inner); gr.addColorStop(1, outer);
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+}
+const snowflakeTex = glowTex('rgba(255,255,255,1)', 'rgba(255,255,255,0)');
+
+// ============================== WORLD ==============================
+const outskirts = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), new THREE.MeshLambertMaterial({ color: 0xbccbdd }));
+outskirts.rotation.x = -Math.PI / 2; outskirts.position.y = -0.3;
+scene.add(outskirts);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(N * BLOCK, N * BLOCK), new THREE.MeshLambertMaterial({ map: makeGroundTexture() }));
+ground.rotation.x = -Math.PI / 2;
+scene.add(ground);
+
+const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+const coneGeo = new THREE.ConeGeometry(1, 1, 7);
+const buildings = [];
+const parkTrees = [];
+const treeMat = new THREE.MeshLambertMaterial({ color: 0x1d3a24 });
+const trunkMat = new THREE.MeshLambertMaterial({ color: 0x3a2a1a });
+const snowMat = new THREE.MeshLambertMaterial({ color: 0xeef4fb });
+
+function addTree(x, z, s) {
+  const g = new THREE.Group();
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22 * s, 0.3 * s, 1.4 * s, 6), trunkMat);
+  trunk.position.y = 0.7 * s; g.add(trunk);
+  for (let i = 0; i < 3; i++) {
+    const c = new THREE.Mesh(coneGeo, treeMat);
+    const r = (1.5 - i * 0.38) * s, h = (1.5 - i * 0.25) * s;
+    c.scale.set(r, h, r); c.position.y = (1.3 + i * 0.95) * s;
+    g.add(c);
+    const cap = new THREE.Mesh(coneGeo, snowMat);   // snow cap on each tier
+    cap.scale.set(r * 0.55, h * 0.4, r * 0.55); cap.position.y = (1.3 + i * 0.95) * s + h * 0.32;
+    g.add(cap);
+  }
+  g.position.set(x, 0, z);
+  scene.add(g);
+  parkTrees.push(g);
+  return g;
+}
+
+let capMesh = null; // instanced snow caps (filled after buildings exist)
+function buildCity() {
+  for (let bx = 0; bx < N; bx++) for (let bz = 0; bz < N; bz++) {
+    const cx = -HALF + (bx + 0.5) * BLOCK, cz = -HALF + (bz + 0.5) * BLOCK;
+    if (bx === 5 && bz === 5) continue;                 // central plaza -> big tree
+    if (Math.random() < 0.16) {                         // snowy park block
+      const p = new THREE.Mesh(new THREE.PlaneGeometry(BLOCK - 8, BLOCK - 8), new THREE.MeshLambertMaterial({ color: 0xe8eef7 }));
+      p.rotation.x = -Math.PI / 2; p.position.set(cx, 0.02, cz);
+      scene.add(p);
+      const nT = 3 + (Math.random() * 4 | 0);
+      for (let i = 0; i < nT; i++) addTree(cx + (Math.random() - 0.5) * (BLOCK - 16), cz + (Math.random() - 0.5) * (BLOCK - 16), 1.4 + Math.random() * 1.6);
+      continue;
+    }
+    const slots = [[-6.5, -6.5], [6.5, -6.5], [-6.5, 6.5], [6.5, 6.5]];
+    for (const [ox, oz] of slots) {
+      if (Math.random() < 0.22) continue;
+      const w = 8 + Math.random() * 10, d = 8 + Math.random() * 10;
+      const distC = Math.hypot(cx + ox, cz + oz) / HALF;
+      let h = 12 + Math.random() * 30 + (1 - distC) * (18 + Math.random() * 42);
+      if (Math.random() < 0.06) h += 34;
+      const x = cx + ox, z = cz + oz;
+      const b = new THREE.Mesh(boxGeo, buildingMaterial(h));
+      b.scale.set(w, h, d); b.position.set(x, h / 2, z);
+      scene.add(b);
+      buildings.push({ mesh: b, x, z, w, d, h, radius: Math.hypot(w, d) / 2, destroyed: false });
+    }
+  }
+  // instanced snow caps on every roof
+  capMesh = new THREE.InstancedMesh(boxGeo, snowMat, buildings.length);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
+  buildings.forEach((b, i) => {
+    p.set(b.x, b.h + 0.35, b.z); s.set(b.w + 1.1, 0.7, b.d + 1.1);
+    m.compose(p, q, s); capMesh.setMatrixAt(i, m);
+    b.capIndex = i;
+  });
+  capMesh.instanceMatrix.needsUpdate = true;
+  scene.add(capMesh);
+}
+buildCity();
+
+// ---- the big Christmas tree at the central plaza ----
+const bigTree = new THREE.Group();
+{
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.5, 4, 8), trunkMat);
+  trunk.position.y = 2; bigTree.add(trunk);
+  const tiers = [[7.5, 7, 5.5], [6, 6.5, 10.5], [4.6, 6, 15], [3.2, 5.5, 19]];
+  for (const [r, h, y] of tiers) {
+    const c = new THREE.Mesh(coneGeo, new THREE.MeshLambertMaterial({ color: 0x1d4028 }));
+    c.scale.set(r, h, r); c.position.y = y; bigTree.add(c);
+    const snow = new THREE.Mesh(coneGeo, snowMat);
+    snow.scale.set(r * 0.5, h * 0.35, r * 0.5); snow.position.y = y + h * 0.33; bigTree.add(snow);
+  }
+  // ornament lights
+  const ornCols = [0xff4b3a, 0xffd54a, 0x59d97e, 0x6fb7ff, 0xff9de2];
+  for (let i = 0; i < 26; i++) {
+    const o = new THREE.Mesh(new THREE.SphereGeometry(0.34, 8, 6), new THREE.MeshBasicMaterial({ color: ornCols[i % ornCols.length] }));
+    const tier = tiers[i % tiers.length];
+    const a = Math.random() * Math.PI * 2, rr = tier[0] * (0.55 + Math.random() * 0.3);
+    o.position.set(Math.cos(a) * rr, tier[2] - tier[1] * 0.28 + Math.random() * tier[1] * 0.3, Math.sin(a) * rr);
+    bigTree.add(o);
+  }
+  const star = new THREE.Mesh(new THREE.OctahedronGeometry(1.15), new THREE.MeshBasicMaterial({ color: 0xffe27d }));
+  star.position.y = 22.6; bigTree.add(star);
+  const starGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex('rgba(255,240,180,0.95)', 'rgba(255,200,80,0)'), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+  starGlow.scale.set(9, 9, 1); starGlow.position.y = 22.6; bigTree.add(starGlow);
+  const treeLight = new THREE.PointLight(0xffd9a0, 1.4, 90, 1.6);
+  treeLight.position.y = 12; bigTree.add(treeLight);
+  bigTree.position.set(-HALF + 5.5 * BLOCK, 0, -HALF + 5.5 * BLOCK);  // plaza block center (-22,-22)
+  scene.add(bigTree);
+  const plaza = new THREE.Mesh(new THREE.CircleGeometry(19, 24), new THREE.MeshLambertMaterial({ color: 0xe8eef7 }));
+  plaza.rotation.x = -Math.PI / 2; plaza.position.set(bigTree.position.x, 0.03, bigTree.position.z);
+  scene.add(plaza);
+}
+
+// ============================== CARS ==============================
+const cars = [];
+const carColors = [0xc94f4f, 0x4f8fc9, 0xd9d9de, 0x57a86b, 0xd9a54f, 0x8a6fc9];
+const wheelGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.3, 10);
+const wheelMat = new THREE.MeshLambertMaterial({ color: 0x15161a });
+function makeCar() {
+  const g = new THREE.Group();
+  const col = carColors[(Math.random() * carColors.length) | 0];
+  const body = new THREE.Mesh(boxGeo, new THREE.MeshLambertMaterial({ color: col }));
+  body.scale.set(2.2, 1, 4.6); body.position.y = 0.8; g.add(body);
+  const cabin = new THREE.Mesh(boxGeo, new THREE.MeshLambertMaterial({ color: 0x1c2430 }));
+  cabin.scale.set(1.9, 0.8, 2.2); cabin.position.set(0, 1.55, -0.2); g.add(cabin);
+  const snowRoof = new THREE.Mesh(boxGeo, snowMat);
+  snowRoof.scale.set(1.95, 0.16, 2.25); snowRoof.position.set(0, 1.99, -0.2); g.add(snowRoof);
+  for (const [wx, wz] of [[-1.05, 1.5], [1.05, 1.5], [-1.05, -1.5], [1.05, -1.5]]) {
+    const w = new THREE.Mesh(wheelGeo, wheelMat);
+    w.rotation.z = Math.PI / 2; w.position.set(wx, 0.42, wz); g.add(w);
+  }
+  scene.add(g);
+  return g;
+}
+function respawnCar(c) {
+  const line = -HALF + ((Math.random() * (N + 1)) | 0) * BLOCK;
+  const dir = Math.random() < 0.5 ? 1 : -1;
+  const t = (Math.random() * 2 - 1) * (HALF - 20);
+  if (Math.random() < 0.5) { c.position.set(t, 0, line + dir * 2.6); c.rotation.y = dir > 0 ? Math.PI / 2 : -Math.PI / 2; }
+  else { c.position.set(line - dir * 2.6, 0, t); c.rotation.y = dir > 0 ? 0 : Math.PI; }
+  c.userData.speed = 9 + Math.random() * 7;
+  c.userData.dead = false;
+  c.visible = true;
+}
+for (let i = 0; i < 36; i++) { const c = makeCar(); respawnCar(c); cars.push(c); }// ============================== GODZILLA (BioGoji, 1989) ==============================
+const skinMat = new THREE.MeshLambertMaterial({ color: 0x4a5544 });
+const skinMat2 = new THREE.MeshLambertMaterial({ color: 0x39443a });
+const bellyMat = new THREE.MeshLambertMaterial({ color: 0x6b7561 });
+const clawMat = new THREE.MeshLambertMaterial({ color: 0xd8d4c2 });
+const finMat = new THREE.MeshLambertMaterial({ color: 0x8fa3b8, emissive: 0x1a2a3a });
+const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff9a3d });
+
+function leg(sx) {
+  const g = new THREE.Group();
+  const thigh = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.15, 3.4, 10), skinMat);
+  thigh.position.set(0, -1.7, 0); g.add(thigh);
+  const shin = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 0.8, 2.6, 10), skinMat);
+  shin.position.set(0, -4.4, 0.15); g.add(shin);
+  const foot = new THREE.Mesh(boxGeo, skinMat2);
+  foot.scale.set(1.7, 0.7, 2.6); foot.position.set(0, -5.6, 0.7); g.add(foot);
+  for (let i = -1; i <= 1; i++) {
+    const cl = new THREE.Mesh(coneGeo, clawMat);
+    cl.scale.set(0.28, 0.7, 0.28); cl.rotation.x = Math.PI / 2;
+    cl.position.set(i * 0.55, -5.7, 2.1); g.add(cl);
+  }
+  g.position.set(sx * 1.9, 5.9, 0);
+  return g;
+}
+function arm(sx) {
+  const g = new THREE.Group();
+  const up = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.42, 2.2, 8), skinMat);
+  up.position.set(0, -1.1, 0); g.add(up);
+  const fore = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.32, 1.8, 8), skinMat);
+  fore.position.set(0, -2.6, 0.3); fore.rotation.x = 0.5; g.add(fore);
+  for (let i = -1; i <= 1; i++) {
+    const cl = new THREE.Mesh(coneGeo, clawMat);
+    cl.scale.set(0.2, 0.55, 0.2); cl.rotation.x = Math.PI / 2 + 0.6;
+    cl.position.set(i * 0.3, -3.4, 0.85); g.add(cl);
+  }
+  g.position.set(sx * 2.5, 9.6, 1.1);
+  g.rotation.z = sx * 0.25;
+  return g;
+}
+function buildTail(parent, x, y, z, r) {
+  let px = x, py = y, pz = z, rr = r;
+  const segs = 9;
+  for (let i = 0; i < segs; i++) {
+    const len = 2.6 - i * 0.18;
+    const m = new THREE.Mesh(new THREE.SphereGeometry(rr, 10, 8), i % 2 ? skinMat : skinMat2);
+    m.scale.set(1, 0.85, 1.25);
+    m.position.set(px, py, pz);
+    parent.add(m);
+    const fin = new THREE.Mesh(coneGeo, finMat);
+    fin.scale.set(rr * 0.5, rr * 1.5, rr * 0.28);
+    fin.position.set(px, py + rr * 0.8, pz - rr * 0.2);
+    parent.add(fin);
+    pz -= len * 0.92; py += (i < 3 ? -0.12 : 0.1); px += Math.sin(i * 0.7) * 0.12;
+    rr *= 0.82;
+  }
+}
+
+const gz = new THREE.Group();
+const torso = new THREE.Mesh(new THREE.SphereGeometry(2.6, 14, 12), skinMat);
+torso.scale.set(1.25, 1.5, 1.1); torso.position.set(0, 8.2, 0); gz.add(torso);
+const belly = new THREE.Mesh(new THREE.SphereGeometry(2.2, 12, 10), bellyMat);
+belly.scale.set(1.05, 1.3, 0.8); belly.position.set(0, 7.6, 1.1); gz.add(belly);
+const hips = new THREE.Mesh(new THREE.SphereGeometry(2.2, 12, 10), skinMat);
+hips.scale.set(1.2, 1, 1.1); hips.position.set(0, 5.6, -0.4); gz.add(hips);
+const neck = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.5, 2.6, 10), skinMat);
+neck.position.set(0, 10.6, 0.7); neck.rotation.x = 0.5; gz.add(neck);
+const head = new THREE.Group();
+{
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(1.35, 12, 10), skinMat);
+  skull.scale.set(0.85, 0.8, 1.25); head.add(skull);
+  const snout = new THREE.Mesh(boxGeo, skinMat);
+  snout.scale.set(1.15, 0.75, 1.5); snout.position.set(0, -0.25, 1.5); head.add(snout);
+  const jaw = new THREE.Mesh(boxGeo, skinMat2);
+  jaw.scale.set(1.0, 0.4, 1.4); jaw.position.set(0, -0.75, 1.4); head.add(jaw);
+  for (const sx of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), eyeMat);
+    eye.position.set(sx * 0.62, 0.18, 0.95); head.add(eye);
+    const brow = new THREE.Mesh(boxGeo, skinMat2);
+    brow.scale.set(0.5, 0.18, 0.7); brow.position.set(sx * 0.6, 0.42, 0.85); brow.rotation.z = sx * -0.3; head.add(brow);
+    const tooth = new THREE.Mesh(coneGeo, clawMat);
+    tooth.scale.set(0.12, 0.3, 0.12); tooth.rotation.x = Math.PI; tooth.position.set(sx * 0.4, -0.62, 2.0); head.add(tooth);
+  }
+  // back-of-head spines
+  for (let i = 0; i < 3; i++) {
+    const s = new THREE.Mesh(coneGeo, finMat);
+    s.scale.set(0.3, 0.9 - i * 0.2, 0.3);
+    s.position.set(0, 0.55 - i * 0.42, -1.15 - i * 0.12);
+    s.rotation.x = -0.7;
+    head.add(s);
+  }
+  head.position.set(0, 11.9, 1.5);
+  gz.add(head);
+
+  // ---- SANTA HAT ----
+  const hatRed = new THREE.MeshLambertMaterial({ color: 0xc23b2e });
+  const hatWhite = new THREE.MeshLambertMaterial({ color: 0xf2f0e6 });
+  const hat = new THREE.Group();
+  const brim = new THREE.Mesh(new THREE.TorusGeometry(1.02, 0.26, 8, 16), hatWhite);
+  brim.rotation.x = Math.PI / 2 - 0.25; brim.position.set(0, 0.72, -0.12); hat.add(brim);
+  const cone1 = new THREE.Mesh(new THREE.ConeGeometry(0.92, 1.5, 10), hatRed);
+  cone1.position.set(0, 1.35, -0.3); cone1.rotation.x = -0.35; hat.add(cone1);
+  const cone2 = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.2, 10), hatRed);
+  cone2.position.set(0, 2.15, -0.85); cone2.rotation.x = -0.9; hat.add(cone2);
+  const pom = new THREE.Mesh(new THREE.SphereGeometry(0.34, 10, 8), hatWhite);
+  pom.position.set(0, 2.35, -1.35); hat.add(pom);
+  hat.position.set(0, 0.55, -0.35);
+  hat.rotation.z = 0.12;
+  head.add(hat);
+}
+const legL = leg(-1), legR = leg(1);
+gz.add(legL); gz.add(legR);
+const armL = arm(-1), armR = arm(1);
+gz.add(armL); gz.add(armR);
+// dorsal fins — the 1989 sawtooth
+for (let i = 0; i < 7; i++) {
+  const f = new THREE.Mesh(coneGeo, finMat);
+  const s = 1.5 - Math.abs(i - 2) * 0.22;
+  f.scale.set(s * 0.5, s * 1.6, s * 0.3);
+  f.position.set(0, 9.8 - i * 0.95, -1.6 - Math.sin(i * 0.5) * 0.9);
+  f.rotation.x = -0.55;
+  gz.add(f);
+}
+buildTail(gz, 0, 6.4, -2.2, 1.5);
+gz.position.set(-HALF + 3 * BLOCK, 0, -HALF + 2 * BLOCK);
+gz.rotation.y = Math.PI * 0.25;
+scene.add(gz);
+
+// blob shadow
+const blob = new THREE.Mesh(new THREE.CircleGeometry(5.5, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false }));
+blob.rotation.x = -Math.PI / 2; blob.position.y = 0.06;
+scene.add(blob);
+
+// ============================== SNOWFALL ==============================
+const SNOW_N = 1400, SNOW_BOX = 240, SNOW_H = 110;
+const snowGeo = new THREE.BufferGeometry();
+const snowPos = new Float32Array(SNOW_N * 3);
+const snowVel = new Float32Array(SNOW_N);
+const snowPhase = new Float32Array(SNOW_N);
+for (let i = 0; i < SNOW_N; i++) {
+  snowPos[i * 3] = (Math.random() - 0.5) * SNOW_BOX;
+  snowPos[i * 3 + 1] = Math.random() * SNOW_H;
+  snowPos[i * 3 + 2] = (Math.random() - 0.5) * SNOW_BOX;
+  snowVel[i] = 4 + Math.random() * 7;
+  snowPhase[i] = Math.random() * Math.PI * 2;
+}
+snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
+const snowPts = new THREE.Points(snowGeo, new THREE.PointsMaterial({
+  map: snowflakeTex, color: 0xffffff, size: 1.15, transparent: true, opacity: 0.9,
+  depthWrite: false, sizeAttenuation: true,
+}));
+snowPts.frustumCulled = false;
+scene.add(snowPts);
+
+function updateSnow(dt, t) {
+  const cx = camera.position.x, cz = camera.position.z;
+  const arr = snowGeo.attributes.position.array;
+  for (let i = 0; i < SNOW_N; i++) {
+    const i3 = i * 3;
+    arr[i3 + 1] -= snowVel[i] * dt;
+    arr[i3] += Math.sin(t * 1.3 + snowPhase[i]) * dt * 2.2;
+    if (arr[i3 + 1] < 0) {
+      arr[i3 + 1] = SNOW_H;
+      arr[i3] = cx + (Math.random() - 0.5) * SNOW_BOX;
+      arr[i3 + 2] = cz + (Math.random() - 0.5) * SNOW_BOX;
+    }
+    // keep the box wrapped around the camera
+    let dx = arr[i3] - cx; if (dx > SNOW_BOX / 2) arr[i3] -= SNOW_BOX; else if (dx < -SNOW_BOX / 2) arr[i3] += SNOW_BOX;
+    let dz = arr[i3 + 2] - cz; if (dz > SNOW_BOX / 2) arr[i3 + 2] -= SNOW_BOX; else if (dz < -SNOW_BOX / 2) arr[i3 + 2] += SNOW_BOX;
+  }
+  snowGeo.attributes.position.needsUpdate = true;
+}
+
+// ============================== GIFTS ==============================
+const GIFTS_N = 12;
+const gifts = [];
+const giftCols = [0xff4b3a, 0x2eb85c, 0xffd54a, 0x6fb7ff, 0xc77dff, 0xff8a5c];
+const ribbonMat = new THREE.MeshLambertMaterial({ color: 0xf7f3e8 });
+function makeGift(x, z, i) {
+  const g = new THREE.Group();
+  const col = giftCols[i % giftCols.length];
+  const box = new THREE.Mesh(boxGeo, new THREE.MeshLambertMaterial({ color: col }));
+  box.scale.set(1.7, 1.7, 1.7); box.position.y = 1.15; g.add(box);
+  const s1 = new THREE.Mesh(boxGeo, ribbonMat);
+  s1.scale.set(1.76, 1.76, 0.42); s1.position.y = 1.15; g.add(s1);
+  const s2 = new THREE.Mesh(boxGeo, ribbonMat);
+  s2.scale.set(0.42, 1.76, 1.76); s2.position.y = 1.15; g.add(s2);
+  const knot = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), ribbonMat);
+  knot.position.y = 2.12; g.add(knot);
+  // glow + sky beam so it's findable across the city
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: glowTex('rgba(255,240,180,0.9)', 'rgba(255,200,80,0)'),
+    blending: THREE.AdditiveBlending, depthWrite: false, transparent: true,
+  }));
+  glow.scale.set(7, 7, 1); glow.position.y = 1.3; g.add(glow);
+  const beam = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.5, 0.9, 34, 8, 1, true),
+    new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
+  );
+  beam.position.y = 17; g.add(beam);
+  g.position.set(x, 0, z);
+  scene.add(g);
+  gifts.push({ g, x, z, taken: false, ph: Math.random() * 6.28, glow, beam });
+}
+function placeGifts() {
+  const clusters = [];
+  let tries = 0;
+  while (clusters.length < 4 && tries++ < 300) {
+    const x = (Math.random() * 2 - 1) * (HALF - 70), z = (Math.random() * 2 - 1) * (HALF - 70);
+    if (Math.hypot(x + 22, z + 22) < 75) continue;      // keep off the plaza
+    let ok = true;
+    for (const c of clusters) if (Math.hypot(c[0] - x, c[1] - z) < 100) ok = false;
+    if (ok) clusters.push([x, z]);
+  }
+  let gi = 0; tries = 0;
+  while (gi < GIFTS_N && tries++ < 1200) {
+    const c = clusters[gi % clusters.length];
+    const x = c[0] + (Math.random() - 0.5) * 50, z = c[1] + (Math.random() - 0.5) * 50;
+    if (Math.abs(x) > HALF - 24 || Math.abs(z) > HALF - 24) continue;
+    let ok = true;
+    for (const b of buildings) if (Math.hypot(b.x - x, b.z - z) < b.radius + 9) { ok = false; break; }
+    if (ok) for (const g2 of gifts) if (Math.hypot(g2.x - x, g2.z - z) < 28) { ok = false; break; }
+    if (!ok) continue;
+    makeGift(x, z, gi); gi++;
+  }
+  // fallback: force onto clear road intersections
+  while (gi < GIFTS_N) {
+    const lx = -HALF + ((Math.random() * (N + 1)) | 0) * BLOCK;
+    const lz = -HALF + ((Math.random() * (N + 1)) | 0) * BLOCK;
+    const x = lx + 3, z = lz + 3;
+    let ok = true;
+    for (const b of buildings) if (Math.hypot(b.x - x, b.z - z) < b.radius + 8) ok = false;
+    for (const g2 of gifts) if (Math.hypot(g2.x - x, g2.z - z) < 20) ok = false;
+    if (ok) { makeGift(x, z, gi); gi++; }
+  }
+}
+placeGifts();
+
+// ============================== DEBRIS / CONFETTI / RINGS ==============================
+const debrisMat = new THREE.MeshLambertMaterial({ color: 0x555c66 });
+const debrisPool = [];
+const debris = [];
+for (let i = 0; i < 240; i++) {
+  const m = new THREE.Mesh(boxGeo, debrisMat);
+  m.visible = false; scene.add(m);
+  debrisPool.push(m);
+}
+let debrisCursor = 0;
+function spawnDebris(x, z, count, size, y0) {
+  for (let i = 0; i < count; i++) {
+    const m = debrisPool[debrisCursor]; debrisCursor = (debrisCursor + 1) % debrisPool.length;
+    m.visible = true;
+    const s = size * (0.5 + Math.random());
+    m.scale.set(s, s * 0.7, s);
+    m.position.set(x + (Math.random() - 0.5) * 8, (y0 || 4) + Math.random() * 10, z + (Math.random() - 0.5) * 8);
+    debris.push({ m, vx: (Math.random() - 0.5) * 14, vy: 4 + Math.random() * 10, vz: (Math.random() - 0.5) * 14, rx: Math.random() * 6, rz: Math.random() * 6, life: 1.6 + Math.random() * 1.2 });
+  }
+}
+const confettiCols = [0xff4b3a, 0xffd54a, 0x2eb85c, 0x6fb7ff, 0xffffff, 0xff77d9];
+const confettiMats = confettiCols.map(c => new THREE.MeshBasicMaterial({ color: c }));
+const confettiPool = [];
+const confetti = [];
+for (let i = 0; i < 200; i++) {
+  const m = new THREE.Mesh(boxGeo, confettiMats[i % confettiMats.length]);
+  m.visible = false; scene.add(m);
+  confettiPool.push(m);
+}
+let confCursor = 0;
+function spawnConfetti(x, z, count, y0) {
+  for (let i = 0; i < count; i++) {
+    const m = confettiPool[confCursor]; confCursor = (confCursor + 1) % confettiPool.length;
+    m.visible = true;
+    const s = 0.3 + Math.random() * 0.35;
+    m.scale.set(s, s, s);
+    m.position.set(x + (Math.random() - 0.5) * 4, (y0 || 1.5) + Math.random() * 3, z + (Math.random() - 0.5) * 4);
+    confetti.push({ m, vx: (Math.random() - 0.5) * 10, vy: 6 + Math.random() * 9, vz: (Math.random() - 0.5) * 10, rx: Math.random() * 8, rz: Math.random() * 8, life: 1.2 + Math.random() * 0.6 });
+  }
+}
+const rings = [];
+function spawnRing(x, z, R, dur, color, y) {
+  const m = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 40), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2;
+  m.position.set(x, y || 0.4, z);
+  m.scale.setScalar(2);
+  scene.add(m);
+  rings.push({ m, t: 0, dur, R });
+}
+// fireworks (win sequence)
+const FW_N = 5, FW_P = 70;
+const fireworks = [];
+for (let k = 0; k < FW_N; k++) {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(FW_P * 3), 3));
+  const mat = new THREE.PointsMaterial({ size: 1.7, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false, color: 0xffd54a });
+  const pts = new THREE.Points(geo, mat);
+  pts.visible = false; pts.frustumCulled = false;
+  scene.add(pts);
+  fireworks.push({ pts, vel: new Float32Array(FW_P * 3), life: 0, max: 1 });
+}
+let fwTimer = 0;
+function spawnFirework() {
+  const fw = fireworks.find(f => f.life <= 0);
+  if (!fw) return;
+  const ox = gz.position.x + (Math.random() - 0.5) * 180;
+  const oz = gz.position.z + (Math.random() - 0.5) * 180;
+  const oy = 55 + Math.random() * 45;
+  const arr = fw.pts.geometry.attributes.position.array;
+  for (let i = 0; i < FW_P; i++) {
+    arr[i * 3] = ox; arr[i * 3 + 1] = oy; arr[i * 3 + 2] = oz;
+    const a = Math.random() * Math.PI * 2, e = Math.random() * Math.PI - Math.PI / 2, sp = 7 + Math.random() * 11;
+    fw.vel[i * 3] = Math.cos(a) * Math.cos(e) * sp;
+    fw.vel[i * 3 + 1] = Math.sin(e) * sp * 0.8 + 3;
+    fw.vel[i * 3 + 2] = Math.sin(a) * Math.cos(e) * sp;
+  }
+  fw.pts.geometry.attributes.position.needsUpdate = true;
+  fw.pts.material.color.setHex(confettiCols[(Math.random() * confettiCols.length) | 0]);
+  fw.pts.material.opacity = 1;
+  fw.life = fw.max = 1.5;
+  fw.pts.visible = true;
+}
+function updateFireworks(dt) {
+  for (const fw of fireworks) {
+    if (fw.life <= 0) continue;
+    fw.life -= dt;
+    if (fw.life <= 0) { fw.pts.visible = false; continue; }
+    const arr = fw.pts.geometry.attributes.position.array;
+    for (let i = 0; i < FW_P * 3; i++) {
+      arr[i] += fw.vel[i] * dt;
+      if (i % 3 === 1) fw.vel[i] -= 9 * dt;
+    }
+    fw.pts.geometry.attributes.position.needsUpdate = true;
+    fw.pts.material.opacity = Math.max(0, fw.life / fw.max);
+  }
+}// ============================== AUDIO (synth, no assets) ==============================
+let AC = null, master = null, muted = false;
+function initAudio() {
+  if (AC) return;
+  try {
+    AC = new (window.AudioContext || window.webkitAudioContext)();
+    master = AC.createGain(); master.gain.value = 0.5; master.connect(AC.destination);
+  } catch (e) { AC = null; }
+}
+function toggleMute() {
+  muted = !muted;
+  if (master) master.gain.value = muted ? 0 : 0.5;
+  document.getElementById('mutebtn').textContent = muted ? '🔇' : '🔊';
+}
+function env(g, t, a, peak, dec) {
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(Math.max(peak, 0.0001), t + a);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + a + dec);
+}
+function sfxRoar() {
+  if (!AC || muted) return;
+  const t = AC.currentTime;
+  const o = AC.createOscillator(); o.type = 'sawtooth';
+  o.frequency.setValueAtTime(70, t); o.frequency.exponentialRampToValueAtTime(38, t + 1.1);
+  const o2 = AC.createOscillator(); o2.type = 'square';
+  o2.frequency.setValueAtTime(52, t); o2.frequency.exponentialRampToValueAtTime(30, t + 1.1);
+  const g = AC.createGain(); env(g, t, 0.06, 0.5, 1.15);
+  const f = AC.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 420;
+  o.connect(f); o2.connect(f); f.connect(g); g.connect(master);
+  o.start(t); o2.start(t); o.stop(t + 1.3); o2.stop(t + 1.3);
+}
+function sfxBoom() {
+  if (!AC || muted) return;
+  const t = AC.currentTime;
+  const len = AC.sampleRate * 0.5, buf = AC.createBuffer(1, len, AC.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+  const s = AC.createBufferSource(); s.buffer = buf;
+  const f = AC.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(900, t); f.frequency.exponentialRampToValueAtTime(120, t + 0.5);
+  const g = AC.createGain(); env(g, t, 0.01, 0.55, 0.5);
+  s.connect(f); f.connect(g); g.connect(master); s.start(t);
+}
+function sfxThud() {
+  if (!AC || muted) return;
+  const t = AC.currentTime;
+  const o = AC.createOscillator(); o.type = 'sine';
+  o.frequency.setValueAtTime(90, t); o.frequency.exponentialRampToValueAtTime(35, t + 0.35);
+  const g = AC.createGain(); env(g, t, 0.005, 0.6, 0.4);
+  o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.5);
+}
+function sfxCharge() {
+  if (!AC || muted) return;
+  const t = AC.currentTime;
+  const o = AC.createOscillator(); o.type = 'sine';
+  o.frequency.setValueAtTime(220, t); o.frequency.exponentialRampToValueAtTime(880, t + 1.1);
+  const g = AC.createGain(); env(g, t, 0.9, 0.16, 0.25);
+  o.connect(g); g.connect(master); o.start(t); o.stop(t + 1.2);
+}
+let beamHum = null;
+function startBeamHum() {
+  if (!AC || muted || beamHum) return;
+  const o = AC.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 55;
+  const g = AC.createGain(); g.gain.value = 0.12;
+  const f = AC.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 300;
+  o.connect(f); f.connect(g); g.connect(master); o.start();
+  beamHum = { o, g };
+}
+function stopBeamHum() {
+  if (beamHum) { try { beamHum.o.stop(); } catch (e) {} beamHum = null; }
+}
+function sfxBell(freq, t0, dur, peak) {
+  if (!AC || muted) return;
+  const t = AC.currentTime + t0;
+  const o = AC.createOscillator(); o.type = 'triangle'; o.frequency.value = freq;
+  const o2 = AC.createOscillator(); o2.type = 'sine'; o2.frequency.value = freq * 2.76;
+  const g = AC.createGain(); env(g, t, 0.004, peak, dur);
+  const g2 = AC.createGain(); env(g2, t, 0.004, peak * 0.3, dur * 0.6);
+  o.connect(g); g.connect(master); o2.connect(g2); g2.connect(master);
+  o.start(t); o.stop(t + dur + 0.1); o2.start(t); o2.stop(t + dur + 0.1);
+}
+function sfxJingle() {  // "ding ding ding-a"
+  sfxBell(1318.5, 0, 0.3, 0.22);
+  sfxBell(1318.5, 0.11, 0.3, 0.22);
+  sfxBell(1568, 0.22, 0.5, 0.26);
+}
+function sfxVictoryMelody() {  // Jingle Bells chorus
+  const E = 659.26, G = 784, C = 523.25, D = 587.33;
+  const seq = [[E,0,.28],[E,.28,.28],[E,.56,.56],[E,1.28,.28],[E,1.56,.28],[E,1.84,.56],[E,2.56,.28],[G,2.84,.28],[C,3.12,.4],[D,3.52,.28],[E,3.8,.9]];
+  for (const s of seq) sfxBell(s[0], s[1], s[2] + 0.25, 0.2);
+}
+
+// ============================== GAME STATE ==============================
+let state = 'menu';           // menu | play | won
+let score = 0, giftsFound = 0, destroyedCount = 0;
+let gameT = 0, shake = 0;
+const GAME_LEN = 240;         // 4 minutes until midnight
+let timeLeft = GAME_LEN;
+let hurryShown = false;
+
+const $ = id => document.getElementById(id);
+function showAlert(txt, dur) {
+  const a = $('alertbox');
+  a.textContent = txt; a.classList.add('show');
+  clearTimeout(a._t);
+  a._t = setTimeout(() => a.classList.remove('show'), dur || 1600);
+}
+function fmtTime(s) {
+  s = Math.max(0, Math.ceil(s));
+  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+}
+function updateHUD() {
+  $('scoreval').textContent = score;
+  const pct = Math.round(giftsFound / GIFTS_N * 100);
+  $('devpct').textContent = pct + '%';
+  $('devfill').style.width = pct + '%';
+  $('timer').textContent = '🎁 ' + giftsFound + '/' + GIFTS_N + ' · ' + fmtTime(timeLeft);
+}
+
+// ============================== INPUT ==============================
+const joyVec = { x: 0, y: 0 };
+let joyId = null, joyOrigin = { x: 0, y: 0 };
+let camId = null, camLast = { x: 0, y: 0 };
+let camYaw = Math.PI * 0.75, camPitch = 0.42, camDist = 34;
+const keys = {};
+
+function setKnob(dx, dy) {
+  const k = $('joyknob');
+  k.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+}
+function hideJoy() { $('joybase').style.display = 'none'; setKnob(0, 0); }
+
+addEventListener('pointerdown', e => {
+  initAudio();
+  if (state !== 'play') return;
+  const t = e.target;
+  if (t.closest && t.closest('button')) return;
+  if (e.clientX < innerWidth * 0.5 && joyId === null) {
+    joyId = e.pointerId;
+    joyOrigin = { x: e.clientX, y: e.clientY };
+    const jb = $('joybase');
+    jb.style.display = 'block';
+    jb.style.left = e.clientX + 'px'; jb.style.top = e.clientY + 'px';
+  } else if (camId === null) {
+    camId = e.pointerId;
+    camLast = { x: e.clientX, y: e.clientY };
+  }
+});
+addEventListener('pointermove', e => {
+  if (e.pointerId === joyId) {
+    let dx = e.clientX - joyOrigin.x, dy = e.clientY - joyOrigin.y;
+    const r = Math.hypot(dx, dy), max = 52;
+    if (r > max) { dx *= max / r; dy *= max / r; }
+    setKnob(dx, dy);
+    joyVec.x = dx / max; joyVec.y = dy / max;
+  } else if (e.pointerId === camId) {
+    camYaw -= (e.clientX - camLast.x) * 0.005;
+    camPitch = Math.min(1.2, Math.max(0.08, camPitch + (e.clientY - camLast.y) * 0.004));
+    camLast = { x: e.clientX, y: e.clientY };
+  }
+});
+function endPointer(e) {
+  if (e.pointerId === joyId) { joyId = null; joyVec.x = joyVec.y = 0; hideJoy(); }
+  if (e.pointerId === camId) camId = null;
+}
+addEventListener('pointerup', endPointer);
+addEventListener('pointercancel', endPointer);
+addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code === 'Enter' && state === 'menu') startGame();
+});
+addEventListener('keyup', e => { keys[e.code] = false; });
+
+// ============================== ABILITIES ==============================
+// --- atomic breath ---
+const BEAM = { len: 210, dmg: 58, r: 1.1 };
+let beamState = 'idle', chargeT = 0, fireT = 0, cdT = 0, chargeHeld = false;
+const CHARGE_MAX = 1.2;
+let beamDmg = BEAM.dmg, beamLen = BEAM.len, beamR = BEAM.r;
+const beamGroup = new THREE.Group();
+{
+  const core = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0xcfeeff, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+  const glow = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0x3399ff, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+  core.name = 'core'; glow.name = 'glow';
+  beamGroup.add(core); beamGroup.add(glow);
+  beamGroup.visible = false;
+  scene.add(beamGroup);
+}
+const beamLight = new THREE.PointLight(0x66aaff, 0, 120, 1.5);
+scene.add(beamLight);
+const muzzle = new THREE.Object3D();
+muzzle.position.set(0, -0.5, 2.3);
+head.add(muzzle);
+
+function beamPress() {
+  if (state !== 'play' || beamState !== 'idle' || tailState !== 'idle' || stompState !== 'idle') return;
+  beamState = 'charge'; chargeT = 0; chargeHeld = true;
+  $('beambtn').classList.add('charge');
+  sfxCharge();
+}
+function beamRelease() {
+  if (beamState === 'charge' && chargeHeld) startFire();
+  chargeHeld = false;
+}
+function startFire() {
+  const ch = Math.min(chargeT / CHARGE_MAX, 1);
+  beamDmg = BEAM.dmg * (0.85 + 0.65 * ch);
+  beamLen = BEAM.len * (0.85 + 0.15 * ch);
+  beamR = BEAM.r * (0.9 + 0.35 * ch);
+  // snap to face camera direction
+  gz.rotation.y = camYaw + Math.PI;
+  fireT = 1.5;
+  beamState = 'fire';
+  $('beambtn').classList.remove('charge');
+  $('beambtn').classList.add('fire');
+  sfxRoar(); startBeamHum();
+  beamGroup.visible = true;
+}
+function endFire() {
+  beamState = 'idle'; cdT = 0.9;
+  $('beambtn').classList.remove('fire');
+  beamGroup.visible = false;
+  beamLight.intensity = 0;
+  stopBeamHum();
+}
+const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _dir = new THREE.Vector3();
+function updateBeam(dt) {
+  if (beamState === 'charge') {
+    chargeT += dt;
+    if (chargeT >= CHARGE_MAX) startFire();   // auto-fire at full charge
+    return;
+  }
+  if (beamState !== 'fire') return;
+  fireT -= dt;
+  muzzle.getWorldPosition(_v1);
+  _dir.set(Math.sin(gz.rotation.y), 0, Math.cos(gz.rotation.y));
+  _v2.copy(_v1).addScaledVector(_dir, beamLen);
+  // orient cylinder between muzzle and end point
+  const mid = _v1.clone().add(_v2).multiplyScalar(0.5);
+  beamGroup.position.copy(mid);
+  beamGroup.scale.set(beamR, _v1.distanceTo(_v2), beamR);
+  beamGroup.lookAt(_v2);
+  beamGroup.rotateX(Math.PI / 2);
+  const pulse = 0.85 + Math.sin(gameT * 40) * 0.15;
+  beamGroup.children[0].scale.x = beamGroup.children[0].scale.z = pulse;
+  beamLight.position.copy(_v1).lerp(_v2, 0.3);
+  beamLight.intensity = 2.2 * pulse;
+  updateBeamDamage(dt);
+  if (fireT <= 0) endFire();
+}
+function updateBeamDamage(dt) {
+  muzzle.getWorldPosition(_v1);
+  _dir.set(Math.sin(gz.rotation.y), 0, Math.cos(gz.rotation.y));
+  // buildings: nearest hit only
+  let best = null, bestT = 1e9;
+  for (const b of buildings) {
+    if (b.destroyed) continue;
+    const rx = b.x - _v1.x, rz = b.z - _v1.z;
+    const proj = rx * _dir.x + rz * _dir.z;
+    if (proj < 0 || proj > beamLen) continue;
+    const px = _v1.x + _dir.x * proj, pz = _v1.z + _dir.z * proj;
+    const d = Math.hypot(b.x - px, b.z - pz);
+    if (d < b.radius + beamR && proj < bestT) { bestT = proj; best = b; }
+  }
+  if (best) {
+    best.hp = (best.hp === undefined ? best.h * 3.2 : best.hp) - beamDmg * dt * 2.2;
+    if (Math.random() < dt * 8) spawnDebris(best.x + (Math.random() - 0.5) * best.w, best.z + (Math.random() - 0.5) * best.d, 1, 1.2, best.h * 0.6);
+    if (best.hp <= 0) destroyBuilding(best);
+  }
+  // cars
+  for (const c of cars) {
+    if (c.userData.dead) continue;
+    const rx = c.position.x - _v1.x, rz = c.position.z - _v1.z;
+    const proj = rx * _dir.x + rz * _dir.z;
+    if (proj < 0 || proj > beamLen) continue;
+    const px = _v1.x + _dir.x * proj, pz = _v1.z + _dir.z * proj;
+    if (Math.hypot(c.position.x - px, c.position.z - pz) < 3.5) flattenCar(c);
+  }
+  // gifts caught in the beam are SECURED (they're indestructible — only collectible by touch/blast radius)
+  for (const g of gifts) {
+    if (g.taken) continue;
+    const rx = g.x - _v1.x, rz = g.z - _v1.z;
+    const proj = rx * _dir.x + rz * _dir.z;
+    if (proj < 0 || proj > beamLen) continue;
+    const px = _v1.x + _dir.x * proj, pz = _v1.z + _dir.z * proj;
+    if (Math.hypot(g.x - px, g.z - pz) < 4.5) collectGift(g, true);
+  }
+}
+
+// --- tail whip ---
+const TAIL_R = 27;
+let tailState = 'idle', tailT = 0;
+function tailPress() {
+  if (state !== 'play' || tailState !== 'idle' || beamState !== 'idle' || stompState !== 'idle') return;
+  tailState = 'spin'; tailT = 0.55;
+  sfxWhoosh();
+}
+function sfxWhoosh() {
+  if (!AC || muted) return;
+  const t = AC.currentTime;
+  const len = AC.sampleRate * 0.4, buf = AC.createBuffer(1, len, AC.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.sin(Math.PI * i / len);
+  const s = AC.createBufferSource(); s.buffer = buf;
+  const f = AC.createBiquadFilter(); f.type = 'bandpass'; f.frequency.setValueAtTime(300, t); f.frequency.exponentialRampToValueAtTime(1400, t + 0.35);
+  const g = AC.createGain(); g.gain.value = 0.3;
+  s.connect(f); f.connect(g); g.connect(master); s.start(t);
+}
+function updateTail(dt) {
+  if (tailState !== 'spin') return;
+  tailT -= dt;
+  gz.rotation.y += dt * 14;
+  if (tailT <= 0.28 && !tailHitDone) {
+    tailHitDone = true;
+    let n = 0;
+    for (const b of buildings) {
+      if (b.destroyed) continue;
+      if (Math.hypot(b.x - gz.position.x, b.z - gz.position.z) < TAIL_R + b.radius) { destroyBuilding(b); n++; }
+    }
+    for (const c of cars) {
+      if (!c.userData.dead && Math.hypot(c.position.x - gz.position.x, c.position.z - gz.position.z) < TAIL_R + 3) flattenCar(c);
+    }
+    n += collectInRadius(gz.position.x, gz.position.z, TAIL_R);
+    spawnRing(gz.position.x, gz.position.z, TAIL_R, 0.4, 0xffcf7d);
+    shake = Math.max(shake, 0.5);
+    sfxBoom();
+    if (n > 0) updateHUD();
+  }
+  if (tailT <= 0) { tailState = 'idle'; tailHitDone = false; }
+}
+let tailHitDone = false;
+
+// --- stomp ---
+const STOMP_R = 40;
+let stompState = 'idle', stompT = 0, stompY = 0, stompCD = 0;
+function stompPress() {
+  if (state !== 'play' || stompState !== 'idle' || stompCD > 0 || beamState !== 'idle' || tailState !== 'idle') return;
+  stompState = 'up'; stompT = 0; stompY = 0;
+}
+function updateStomp(dt) {
+  if (stompCD > 0) stompCD -= dt;
+  if (stompState === 'up') {
+    stompT += dt; stompY = Math.min(14, stompY + dt * 40);
+    if (stompY >= 14) { stompState = 'down'; }
+  } else if (stompState === 'down') {
+    stompY -= dt * 55;
+    if (stompY <= 0) {
+      stompY = 0; stompState = 'idle'; stompCD = 5;
+      // impact!
+      let n = collectInRadius(gz.position.x, gz.position.z, STOMP_R);
+      for (const b of buildings) {
+        if (b.destroyed) continue;
+        if (Math.hypot(b.x - gz.position.x, b.z - gz.position.z) < STOMP_R + b.radius) { destroyBuilding(b); n++; }
+      }
+      for (const c of cars) {
+        if (!c.userData.dead && Math.hypot(c.position.x - gz.position.x, c.position.z - gz.position.z) < STOMP_R + 3) flattenCar(c);
+      }
+      spawnRing(gz.position.x, gz.position.z, STOMP_R, 0.5, 0xffe27d);
+      spawnRing(gz.position.x, gz.position.z, STOMP_R * 0.6, 0.35, 0xffffff);
+      spawnDebris(gz.position.x, gz.position.z, 26, 1.6, 1);
+      shake = 1;
+      sfxBoom(); sfxThud();
+      if (n > 0) updateHUD();
+    }
+  }
+}
+
+// --- shared helpers ---
+function flattenCar(c) {
+  c.userData.dead = true;
+  c.scale.y = 0.35;
+  c.rotation.z = (Math.random() - 0.5) * 0.4;
+  spawnDebris(c.position.x, c.position.z, 4, 0.8, 1);
+  score += 25;
+  updateHUD();
+  setTimeout(() => { if (state === 'play') respawnCar(c); }, 6000);
+}
+function collectInRadius(x, z, r) {
+  let n = 0;
+  for (const g of gifts) {
+    if (g.taken) continue;
+    if (Math.hypot(g.x - x, g.z - z) < r + 4) { collectGift(g, true); n++; }
+  }
+  if (n > 0) { sfxJingle(); }
+  return n;
+}
+function collectGift(g, quiet) {
+  if (g.taken || state !== 'play') return;
+  g.taken = true;
+  scene.remove(g.g);
+  giftsFound++;
+  score += 150;
+  spawnConfetti(g.x, g.z, 16, 1.5);
+  spawnRing(g.x, g.z, 10, 0.45, 0xffd54a);
+  if (!quiet) {
+    sfxJingle();
+    const left = GIFTS_N - giftsFound;
+    showAlert(left > 0 ? '🎁 PRESENT SECURED — ' + left + ' TO GO' : '🎁 FINAL PRESENT!', 1100);
+  }
+  updateHUD();
+  if (giftsFound >= GIFTS_N) winGame();
+}
+function destroyBuilding(b, quiet) {
+  if (b.destroyed) return;
+  b.destroyed = true;
+  destroyedCount++;
+  score += Math.round(b.h * 10);
+  if (capMesh) {  // hide this roof's snow cap
+    const m = new THREE.Matrix4().makeScale(0, 0, 0);
+    capMesh.setMatrixAt(b.capIndex, m);
+    capMesh.instanceMatrix.needsUpdate = true;
+  }
+  // collapse animation via scale over time
+  b.collapsing = { t: 0 };
+  spawnDebris(b.x, b.z, Math.min(14, 4 + b.h / 8), 1.4 + b.h / 40, b.h * 0.5);
+  spawnRing(b.x, b.z, b.radius + 8, 0.5, 0xbfd4ff);
+  shake = Math.max(shake, Math.min(0.8, b.h / 60));
+  if (!quiet) sfxBoom();
+  // rubble
+  const rub = new THREE.Mesh(boxGeo, new THREE.MeshLambertMaterial({ color: 0x2a2e36 }));
+  rub.scale.set(b.w * 1.05, 2.5, b.d * 1.05);
+  rub.position.set(b.x, 1.25, b.z);
+  scene.add(rub);
+  b.rubble = rub;
+  updateHUD();
+}
+
+// ============================== WIN / START ==============================
+function startGame() {
+  if (state === 'play') return;
+  state = 'play';
+  $('startov').style.display = 'none';
+  $('beambtn').style.display = 'block';
+  $('tailbtn').style.display = 'block';
+  $('stompbtn').style.display = 'block';
+  initAudio();
+  sfxRoar();
+  timeLeft = GAME_LEN;
+  hurryShown = false;
+  showAlert('🎄 FIND ALL ' + GIFTS_N + ' GIFTS BEFORE MIDNIGHT', 2600);
+  updateHUD();
+}
+let winT = 0;
+function winGame() {
+  if (state !== 'play') return;
+  state = 'won';
+  winT = 0; fwTimer = 0;
+  $('beambtn').style.display = 'none';
+  $('tailbtn').style.display = 'none';
+  $('stompbtn').style.display = 'none';
+  hideJoy();
+  score += Math.round(Math.max(0, timeLeft)) * 10;
+  updateHUD();
+  sfxVictoryMelody();
+  sfxRoar();
+}
+function showWinOverlay() {
+  $('winstats').innerHTML =
+    'SCORE <b>' + score + '</b><br>' +
+    'GIFTS <b>' + giftsFound + '/' + GIFTS_N + '</b> · TIME BONUS <b>+' + Math.round(Math.max(0, timeLeft) * 10) + '</b><br>' +
+    'BUILDINGS LEVELLED <b>' + destroyedCount + '</b> · TIME LEFT <b>' + fmtTime(timeLeft) + '</b>';
+  $('winov').style.display = 'flex';
+}
+function loseGame() {
+  if (state !== 'play') return;
+  state = 'lost';
+  $('beambtn').style.display = 'none';
+  $('tailbtn').style.display = 'none';
+  $('stompbtn').style.display = 'none';
+  hideJoy();
+  sfxRoar();
+  $('losestats').innerHTML =
+    'GIFTS FOUND <b>' + giftsFound + '/' + GIFTS_N + '</b><br>SCORE <b>' + score + '</b><br>BUILDINGS LEVELLED <b>' + destroyedCount + '</b>';
+  $('loseov').style.display = 'flex';
+}
+$('startbtn').addEventListener('pointerdown', e => { e.preventDefault(); startGame(); });
+$('againbtn').addEventListener('pointerdown', e => { e.preventDefault(); location.reload(); });
+$('retrybtn').addEventListener('pointerdown', e => { e.preventDefault(); location.reload(); });
+$('mutebtn').addEventListener('pointerdown', e => { e.preventDefault(); initAudio(); toggleMute(); });
+
+// button bindings — pointerdown, the instant-response pattern
+const beambtn = $('beambtn');
+beambtn.addEventListener('pointerdown', e => { e.preventDefault(); initAudio(); beamPress(); });
+beambtn.addEventListener('pointerup', e => { e.preventDefault(); beamRelease(); });
+beambtn.addEventListener('pointercancel', e => { chargeHeld = false; if (beamState === 'charge') { beamState = 'idle'; $('beambtn').classList.remove('charge'); } });
+$('tailbtn').addEventListener('pointerdown', e => { e.preventDefault(); initAudio(); tailPress(); });
+$('stompbtn').addEventListener('pointerdown', e => { e.preventDefault(); initAudio(); stompPress(); });
+
+// ============================== GUIDE ARROW ==============================
+const arrowGeo = new THREE.ConeGeometry(0.55, 1.7, 6);
+arrowGeo.rotateX(Math.PI / 2);   // point along +Z
+const arrow = new THREE.Mesh(arrowGeo, new THREE.MeshBasicMaterial({ color: 0xffd54a, transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false }));
+arrow.rotation.order = 'YXZ';
+scene.add(arrow);
+function updateArrow() {
+  let best = null, bd = 1e9;
+  for (const g of gifts) {
+    if (g.taken) continue;
+    const d = (g.x - gz.position.x) ** 2 + (g.z - gz.position.z) ** 2;
+    if (d < bd) { bd = d; best = g; }
+  }
+  if (!best || state !== 'play') { arrow.visible = false; $('nextgift').textContent = '🎁 ALL GIFTS FOUND!'; return; }
+  arrow.visible = true;
+  const dx = best.x - gz.position.x, dz = best.z - gz.position.z;
+  arrow.position.set(gz.position.x, 17 + Math.sin(gameT * 3) * 0.4, gz.position.z);
+  arrow.rotation.y = Math.atan2(dx, dz);
+  $('nextgift').textContent = '🎁 NEAREST GIFT ' + Math.round(Math.sqrt(bd)) + 'm';
+}
+
+// ============================== UPDATE LOOP ==============================
+let moveSpeed = 0, walkAmt = 0;
+function update(dt) {
+  gameT += dt;
+  if (state === 'play') {
+    timeLeft -= dt;
+    if (timeLeft <= 30 && !hurryShown) { hurryShown = true; showAlert('🕒 FINAL MINUTE — MIDNIGHT IS COMING', 2200); }
+    if (timeLeft <= 0) { loseGame(); }
+    $('timer').textContent = '🎁 ' + giftsFound + '/' + GIFTS_N + ' · ' + fmtTime(timeLeft);
+    $('timer').classList.toggle('hurry', timeLeft <= 30);
+  }
+
+  // ---- movement ----
+  let ix = joyVec.x, iy = joyVec.y;
+  if (keys.KeyW || keys.ArrowUp) iy -= 1;
+  if (keys.KeyS || keys.ArrowDown) iy += 1;
+  if (keys.KeyA || keys.ArrowLeft) ix -= 1;
+  if (keys.KeyD || keys.ArrowRight) ix += 1;
+  const mag = Math.min(1, Math.hypot(ix, iy));
+  const moving = state === 'play' && mag > 0.15 && beamState !== 'fire' && stompState === 'idle';
+  if (moving) {
+    const ang = Math.atan2(ix, -iy);
+    const worldAng = ang + camYaw;
+    const targetRot = worldAng;
+    // turn toward movement direction
+    let dr = targetRot - gz.rotation.y;
+    while (dr > Math.PI) dr -= Math.PI * 2;
+    while (dr < -Math.PI) dr += Math.PI * 2;
+    gz.rotation.y += dr * Math.min(1, dt * 7);
+    moveSpeed = 13 * mag;
+    gz.position.x += Math.sin(gz.rotation.y) * moveSpeed * dt;
+    gz.position.z += Math.cos(gz.rotation.y) * moveSpeed * dt;
+    walkAmt += dt * 9;
+  } else {
+    moveSpeed *= Math.pow(0.001, dt);
+    walkAmt += dt * 2;
+  }
+  // keyboard abilities
+  if (keys.Space) { if (!keys._spaceLatched) { keys._spaceLatched = true; beamPress(); } }
+  else { if (keys._spaceLatched) { keys._spaceLatched = false; beamRelease(); } }
+  if (keys.KeyE) { keys._eLatched = true; tailPress(); }
+  if (keys.KeyF) { keys._fLatched = true; stompPress(); }
+
+  // clamp to city bounds
+  const B = HALF - 8;
+  gz.position.x = Math.max(-B, Math.min(B, gz.position.x));
+  gz.position.z = Math.max(-B, Math.min(B, gz.position.z));
+
+  // ---- building collision (walk-inside smash) ----
+  if (state === 'play') {
+    for (const b of buildings) {
+      if (b.destroyed) continue;
+      const dx = gz.position.x - b.x, dz = gz.position.z - b.z;
+      const d = Math.hypot(dx, dz);
+      const minD = b.radius + 3.5;
+      if (d < minD) {
+        if (moveSpeed > 6) { destroyBuilding(b); }
+        else {
+          // push out
+          const push = (minD - d);
+          gz.position.x += (dx / (d || 1)) * push;
+          gz.position.z += (dz / (d || 1)) * push;
+        }
+      }
+    }
+  }
+
+  // ---- walk / idle animation ----
+  const wp = Math.sin(walkAmt);
+  legL.rotation.x = wp * 0.55 * Math.min(1, moveSpeed / 8);
+  legR.rotation.x = -wp * 0.55 * Math.min(1, moveSpeed / 8);
+  armL.rotation.x = -wp * 0.3;
+  armR.rotation.x = wp * 0.3;
+  torso.rotation.z = Math.sin(gameT * 1.4) * 0.02 + wp * 0.03 * Math.min(1, moveSpeed / 8);
+  head.rotation.y = Math.sin(gameT * 0.7) * 0.12;
+  head.rotation.x = Math.sin(gameT * 1.1) * 0.05 - 0.05;
+  gz.position.y = stompY + Math.abs(wp) * 0.15 * Math.min(1, moveSpeed / 8);
+  blob.position.set(gz.position.x, 0.06, gz.position.z);
+  blob.scale.setScalar(1 - stompY * 0.02);
+
+  // ---- abilities ----
+  updateBeam(dt);
+  updateTail(dt);
+  updateStomp(dt);
+
+  // ---- collapsing buildings ----
+  for (const b of buildings) {
+    if (b.collapsing) {
+      b.collapsing.t += dt;
+      const k = Math.min(1, b.collapsing.t / 0.7);
+      b.mesh.scale.y = b.h * (1 - k * 0.92);
+      b.mesh.position.y = b.h * (1 - k * 0.92) / 2;
+      if (k >= 1) { b.mesh.visible = false; b.collapsing = null; }
+    }
+  }
+
+  // ---- gifts: bob, spin, proximity collect ----
+  if (state === 'play') {
+    for (const g of gifts) {
+      if (g.taken) continue;
+      g.g.position.y = Math.sin(gameT * 2 + g.ph) * 0.25;
+      g.g.rotation.y += dt * 1.2;
+      g.glow.material.opacity = 0.7 + Math.sin(gameT * 3 + g.ph) * 0.3;
+      g.beam.material.opacity = 0.2 + Math.sin(gameT * 2 + g.ph) * 0.1;
+      const d = Math.hypot(g.x - gz.position.x, g.z - gz.position.z);
+      if (d < 7.5) collectGift(g, false);
+    }
+  }
+
+  // ---- cars ----
+  if (state === 'play') {
+    for (const c of cars) {
+      if (c.userData.dead) continue;
+      const sp = c.userData.speed * dt;
+      // drive along facing: forward = (sin(rotY), 0, cos(rotY))
+      c.position.x += Math.sin(c.rotation.y) * sp;
+      c.position.z += Math.cos(c.rotation.y) * sp;
+      // wrap around city edges
+      if (c.position.x > HALF) c.position.x = -HALF; if (c.position.x < -HALF) c.position.x = HALF;
+      if (c.position.z > HALF) c.position.z = -HALF; if (c.position.z < -HALF) c.position.z = HALF;
+      // run over by Godzilla
+      if (Math.hypot(c.position.x - gz.position.x, c.position.z - gz.position.z) < 5.5 && moveSpeed > 4) flattenCar(c);
+    }
+  }
+
+  // ---- debris / confetti / rings ----
+  for (let i = debris.length - 1; i >= 0; i--) {
+    const d = debris[i];
+    d.life -= dt;
+    if (d.life <= 0) { d.m.visible = false; debris.splice(i, 1); continue; }
+    d.vy -= 22 * dt;
+    d.m.position.x += d.vx * dt; d.m.position.y += d.vy * dt; d.m.position.z += d.vz * dt;
+    if (d.m.position.y < 0.3) { d.m.position.y = 0.3; d.vy *= -0.3; d.vx *= 0.7; d.vz *= 0.7; }
+    d.m.rotation.x += d.rx * dt; d.m.rotation.z += d.rz * dt;
+  }
+  for (let i = confetti.length - 1; i >= 0; i--) {
+    const d = confetti[i];
+    d.life -= dt;
+    if (d.life <= 0) { d.m.visible = false; confetti.splice(i, 1); continue; }
+    d.vy -= 12 * dt;
+    d.m.position.x += d.vx * dt; d.m.position.y += d.vy * dt; d.m.position.z += d.vz * dt;
+    if (d.m.position.y < 0.2) { d.m.position.y = 0.2; d.vy *= -0.25; }
+    d.m.rotation.x += d.rx * dt; d.m.rotation.z += d.rz * dt;
+  }
+  for (let i = rings.length - 1; i >= 0; i--) {
+    const r = rings[i];
+    r.t += dt;
+    const k = r.t / r.dur;
+    if (k >= 1) { scene.remove(r.m); rings.splice(i, 1); continue; }
+    r.m.scale.setScalar(2 + (r.R - 2) * k);
+    r.m.material.opacity = 0.85 * (1 - k);
+  }
+
+  // ---- snow ----
+  updateSnow(dt, gameT);
+
+  // ---- win sequence: fireworks + slow orbit, overlay after 1.8s ----
+  if (state === 'won') {
+    winT += dt;
+    fwTimer -= dt;
+    if (fwTimer <= 0) { spawnFirework(); fwTimer = 0.65; }
+    camYaw += dt * 0.12;
+    if (winT >= 1.8 && $('winov').style.display !== 'flex') showWinOverlay();
+  }
+  updateFireworks(dt);
+
+  // ---- camera ----
+  updateCamera(dt);
+  updateArrow();
+
+  // ---- button states ----
+  const busy = beamState !== 'idle' || tailState !== 'idle' || stompState !== 'idle';
+  $('tailbtn').classList.toggle('off', busy || state !== 'play');
+  $('stompbtn').classList.toggle('off', busy || stompCD > 0 || state !== 'play');
+  beambtn.classList.toggle('cd', cdT > 0);
+  if (cdT > 0) cdT -= dt;
+}
+
+function updateCamera(dt) {
+  const tx = gz.position.x, tz = gz.position.z, ty = 8 + stompY * 0.5;
+  let cd = camDist * (1 + shake * 0.3);
+  // pull the camera in if a building would block the view
+  {
+    const sy = Math.sin(camYaw), cz0 = Math.cos(camYaw);
+    const cp = Math.cos(camPitch), sp2 = Math.sin(camPitch);
+    const steps = 12;
+    for (let s = steps; s >= 1; s--) {
+      const d = cd * s / steps;
+      const px = tx + sy * cp * d, py = ty + sp2 * d, pz = tz + cz0 * cp * d;
+      let blocked = false;
+      for (const b of buildings) {
+        if (b.destroyed) continue;
+        if (py < b.h + 2 && Math.abs(px - b.x) < b.w / 2 + 2.5 && Math.abs(pz - b.z) < b.d / 2 + 2.5) { blocked = true; break; }
+      }
+      if (!blocked) { cd = d; break; }
+      if (s === 1) cd = 7;
+    }
+  }
+  const cx = tx + Math.sin(camYaw) * Math.cos(camPitch) * cd;
+  const cz = tz + Math.cos(camYaw) * Math.cos(camPitch) * cd;
+  const cy = ty + Math.sin(camPitch) * cd;
+  camera.position.lerp(_v1.set(cx, cy, cz), Math.min(1, dt * 8));
+  if (shake > 0) {
+    camera.position.x += (Math.random() - 0.5) * shake * 1.6;
+    camera.position.y += (Math.random() - 0.5) * shake * 1.2;
+    shake = Math.max(0, shake - dt * 2.2);
+  }
+  camera.lookAt(tx, ty + 4, tz);
+}
+
+// ============================== MAIN LOOP ==============================
+let lastT = performance.now();
+function loop(now) {
+  requestAnimationFrame(loop);
+  let dt = (now - lastT) / 1000;
+  lastT = now;
+  if (dt > 0.1) dt = 0.1;
+  update(dt);
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(loop);
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+// ============================== DEBUG API ==============================
+window.G = {
+  get state() { return state; },
+  _scene() { return scene; },
+  _camera() { return camera; },
+  _gz() { return gz; },
+  _renderer() { return renderer; },
+  get score() { return score; },
+  get gifts() { return giftsFound; },
+  get giftsTotal() { return GIFTS_N; },
+  get timeLeft() { return Math.round(timeLeft * 10) / 10; },
+  get pos() { return [Math.round(gz.position.x), Math.round(gz.position.z)]; },
+  get beamState() { return beamState; },
+  get tailState() { return tailState; },
+  get stompState() { return stompState; },
+  get stompCD() { return Math.round(stompCD * 10) / 10; },
+  get destroyed() { return destroyedCount; },
+  get errors() { return window.__errors; },
+  start() { startGame(); },
+  setMove(x, y) { joyVec.x = x; joyVec.y = y; },
+  setPos(x, z) { joyVec.x = 0; joyVec.y = 0; gz.position.set(x, 0, z); moveSpeed = 0; },
+  setTime(v) { timeLeft = v; },
+  fire() { beamPress(); },
+  release() { beamRelease(); },
+  tail() { tailPress(); },
+  stomp() { stompPress(); },
+  cam(yaw, pitch) { if (yaw !== undefined) camYaw = yaw; if (pitch !== undefined) camPitch = pitch; },
+  step(dt) { update(dt); },
+  giftPositions() { return gifts.filter(g => !g.taken).map(g => [Math.round(g.x), Math.round(g.z)]); },
+  collectNearest() {
+    let best = null, bd = 1e9;
+    for (const g of gifts) {
+      if (g.taken) continue;
+      const d = (g.x - gz.position.x) ** 2 + (g.z - gz.position.z) ** 2;
+      if (d < bd) { bd = d; best = g; }
+    }
+    if (best) { collectGift(best, true); return true; }
+    return false;
+  },
+  collectAll() { for (const g of gifts.slice()) if (!g.taken) collectGift(g, true); },
+  destroyAll() { for (const b of buildings.slice()) if (!b.destroyed) destroyBuilding(b, true); },
+  sample() {
+    renderer.render(scene, camera);
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const g = c.getContext('2d');
+    g.drawImage(renderer.domElement, 0, 0, 64, 64);
+    const d = g.getImageData(0, 0, 64, 64).data;
+    let nonBlack = 0, rs = 0, gs = 0, bs = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i] + d[i + 1] + d[i + 2] > 24) nonBlack++;
+      rs += d[i]; gs += d[i + 1]; bs += d[i + 2];
+    }
+    const n = d.length / 4;
+    return {
+      nonBlackPct: Math.round(nonBlack / n * 100),
+      avg: [Math.round(rs / n), Math.round(gs / n), Math.round(bs / n)],
+      calls: renderer.info.render.calls,
+      tris: renderer.info.render.triangles,
+    };
+  },
+};
+window.__ready = true;
+</script>
+</body>
+</html>
