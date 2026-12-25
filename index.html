@@ -820,6 +820,90 @@ function sfxVictoryMelody() {  // Jingle Bells chorus
   for (const s of seq) sfxBell(s[0], s[1], s[2] + 0.25, 0.2);
 }
 
+// ============================== GODZILLA MAIN THEME (synth, no assets) ==============================
+// Akira Ifukube's "Godzilla March" — the kaiju's main theme. The hook is a descending
+// 3-note figure (C-B-A) over a thundering bass pulse with timpani. Synthesized as low
+// brass (detuned saws through a sweeping lowpass) and scheduled on the audio clock with
+// a lookahead loop so it stays in sync even if the tab throttles.
+const MN = {
+  G3: 196.00, A3: 220.00, B3: 246.94, C4: 261.63, D4: 293.66, E4: 329.63,
+  E2: 82.41, G2: 98.00, A2: 110.00, C3: 130.81, E3: 164.81
+};
+const G_BEAT = 60 / 116;   // 116 BPM march
+const G_LOOP = 18;         // beats per loop
+// Melody: [freq, startBeat, durBeats] — the C-B-A figure and its phrases
+const G_MEL = [
+  [MN.C4, 0.0, .5], [MN.B3, 0.5, .5], [MN.A3, 1.0, .5],
+  [MN.C4, 1.5, .5], [MN.B3, 2.0, .5], [MN.A3, 2.5, .5],
+  [MN.C4, 3.0, .5], [MN.B3, 3.5, .5], [MN.A3, 4.0, .5], [MN.G3, 4.5, .5],
+  [MN.A3, 5.0, .5], [MN.B3, 5.5, .5], [MN.C4, 6.0, .5], [MN.B3, 6.5, .5],
+  [MN.A3, 7.0, .5], [MN.C4, 7.5, .5], [MN.B3, 8.0, .75],
+  [MN.A3, 9.0, .5], [MN.C4, 9.5, .5], [MN.B3, 10.0, .75],
+  [MN.A3, 11.0, .5], [MN.C4, 11.5, .5], [MN.B3, 12.0, .75],
+  [MN.A3, 13.0, .5], [MN.G3, 13.5, .5], [MN.A3, 14.0, .5], [MN.B3, 14.5, .5],
+  [MN.C4, 15.0, .5], [MN.B3, 15.5, .5], [MN.A3, 16.0, 1.75]
+];
+function brassNote(freq, t, dur, vol) {
+  if (!AC || muted) return;
+  const o1 = AC.createOscillator(); o1.type = 'sawtooth'; o1.frequency.value = freq;
+  const o2 = AC.createOscillator(); o2.type = 'sawtooth'; o2.frequency.value = freq * 1.007;
+  const f = AC.createBiquadFilter(); f.type = 'lowpass';
+  f.frequency.setValueAtTime(Math.min(freq * 4, 1300), t);
+  f.frequency.exponentialRampToValueAtTime(Math.max(freq * 1.2, 150), t + dur);
+  f.Q.value = 0.8;
+  const g = AC.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + 0.04);
+  g.gain.setValueAtTime(vol, t + Math.max(dur - 0.08, 0.05));
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o1.connect(f); o2.connect(f); f.connect(g); g.connect(master);
+  o1.start(t); o2.start(t); o1.stop(t + dur + 0.05); o2.stop(t + dur + 0.05);
+}
+function timpani(t, vol) {
+  if (!AC || muted) return;
+  const o = AC.createOscillator(); o.type = 'sine';
+  o.frequency.setValueAtTime(75, t); o.frequency.exponentialRampToValueAtTime(48, t + 0.3);
+  const g = AC.createGain(); env(g, t, 0.005, vol, 0.35);
+  o.connect(g); g.connect(master);
+  o.start(t); o.stop(t + 0.4);
+}
+function scheduleLoop(t0) {
+  for (const m of G_MEL) brassNote(m[0], t0 + m[1] * G_BEAT, m[2] * G_BEAT * 0.92, 0.16);
+  for (let b = 0; b < G_LOOP - 0.24; b += 0.5) {
+    const onBeat = (b % 1) < 0.01;
+    brassNote(MN.A2, t0 + b * G_BEAT, 0.40 * G_BEAT, onBeat ? 0.14 : 0.08);
+  }
+  for (let b = 0; b < G_LOOP; b += 2) timpani(t0 + b * G_BEAT, 0.22);
+  return G_LOOP * G_BEAT;
+}
+let musicOn = false, musicTimer = null, musicNextT = 0;
+function musicTick() {
+  if (!AC || !musicOn) return;
+  if (musicNextT < AC.currentTime - 0.5) musicNextT = AC.currentTime + 0.1;  // resync after tab sleep
+  const lookahead = AC.currentTime + 0.7;
+  let guard = 0;
+  while (musicNextT < lookahead && guard++ < 6) musicNextT += scheduleLoop(musicNextT);
+}
+function startMusic(startTime) {
+  if (!AC || musicOn) return;
+  musicOn = true;
+  musicNextT = (startTime != null) ? startTime : AC.currentTime + 0.15;
+  musicTick();
+  musicTimer = setInterval(musicTick, 200);
+}
+function stopMusic() {
+  musicOn = false;
+  if (musicTimer) { clearInterval(musicTimer); musicTimer = null; }
+}
+function playFanfare(t0) {  // "Godzilla arrives" sting: C-B-A descent + low impact
+  if (!AC || muted) return;
+  brassNote(MN.C4, t0, 0.28, 0.20);
+  brassNote(MN.B3, t0 + 0.30, 0.28, 0.20);
+  brassNote(MN.A3, t0 + 0.60, 0.80, 0.24);
+  brassNote(MN.E2, t0 + 0.60, 0.90, 0.24);
+  timpani(t0 + 0.60, 0.40);
+}
+
 // ============================== GAME STATE ==============================
 let state = 'menu';           // menu | play | won
 let score = 0, giftsFound = 0, destroyedCount = 0;
@@ -937,8 +1021,9 @@ function startFire() {
   beamDmg = BEAM.dmg * (0.85 + 0.65 * ch);
   beamLen = BEAM.len * (0.85 + 0.15 * ch);
   beamR = BEAM.r * (0.9 + 0.35 * ch);
-  // snap to face camera direction
-  gz.rotation.y = camYaw + Math.PI;
+  // Fire along Godzilla's CURRENT facing (set by the move stick) — do NOT snap to the
+  // camera. Snapping made him whirl back to the camera direction on every shot, so
+  // steering to a new heading then firing would snap back to the old one. Now: steer = aim.
   fireT = 1.5;
   beamState = 'fire';
   $('beambtn').classList.remove('charge');
@@ -1164,6 +1249,7 @@ function startGame() {
   $('stompbtn').style.display = 'block';
   initAudio();
   sfxRoar();
+  if (AC) { playFanfare(AC.currentTime + 0.2); startMusic(AC.currentTime + 1.8); }
   timeLeft = GAME_LEN;
   hurryShown = false;
   showAlert('🎄 FIND ALL ' + GIFTS_N + ' GIFTS BEFORE MIDNIGHT', 2600);
@@ -1173,6 +1259,7 @@ let winT = 0;
 function winGame() {
   if (state !== 'play') return;
   state = 'won';
+  stopMusic();
   winT = 0; fwTimer = 0;
   $('beambtn').style.display = 'none';
   $('tailbtn').style.display = 'none';
@@ -1193,6 +1280,7 @@ function showWinOverlay() {
 function loseGame() {
   if (state !== 'play') return;
   state = 'lost';
+  stopMusic();
   $('beambtn').style.display = 'none';
   $('tailbtn').style.display = 'none';
   $('stompbtn').style.display = 'none';
