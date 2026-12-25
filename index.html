@@ -398,26 +398,33 @@ function respawnCar(c) {
   c.userData.dead = false;
   c.visible = true;
 }
-for (let i = 0; i < 36; i++) { const c = makeCar(); respawnCar(c); cars.push(c); }// ============================== GODZILLA (BioGoji, 1989) ==============================
-const skinMat = new THREE.MeshLambertMaterial({ color: 0x4a5544 });
-const skinMat2 = new THREE.MeshLambertMaterial({ color: 0x39443a });
-const bellyMat = new THREE.MeshLambertMaterial({ color: 0x6b7561 });
+for (let i = 0; i < 36; i++) { const c = makeCar(); respawnCar(c); cars.push(c); }// ============================== GODZILLA (Heisei era — the 1990s suits) ==============================
+// Charcoal-grey skin instead of green; bigger/wider head with a high crest; feline upper
+// lip; double rows of sharp teeth; big amber irises with almost no sclera; thick ribbed
+// neck; massive chest and broad shoulders; stocky four-toed legs; THREE rows of jagged
+// dorsal plates with the largest in the middle of the back. finMat's emissive ramps up
+// while the beam charges — the Heisei "plates glow from within" tell.
+const skinMat = new THREE.MeshLambertMaterial({ color: 0x4a524a });
+const skinMat2 = new THREE.MeshLambertMaterial({ color: 0x3a403b });
+const bellyMat = new THREE.MeshLambertMaterial({ color: 0x666f63 });
 const clawMat = new THREE.MeshLambertMaterial({ color: 0xd8d4c2 });
-const finMat = new THREE.MeshLambertMaterial({ color: 0x8fa3b8, emissive: 0x1a2a3a });
-const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff9a3d });
+const finMat = new THREE.MeshLambertMaterial({ color: 0x9fb2c4, emissive: 0x1a2a3a });
+const eyeMat = new THREE.MeshBasicMaterial({ color: 0xd9a441 });
+const plateGeo = new THREE.ConeGeometry(0.5, 1, 4);   // 4-sided jagged "sail" plate
+let jawMesh = null;   // jaw pivot — assigned in the head block, opened by the beam pose (part3)
 
 function leg(sx) {
   const g = new THREE.Group();
-  const thigh = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.15, 3.4, 10), skinMat);
+  const thigh = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.25, 3.4, 10), skinMat);   // stocky 90s leg
   thigh.position.set(0, -1.7, 0); g.add(thigh);
-  const shin = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 0.8, 2.6, 10), skinMat);
+  const shin = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 0.85, 2.6, 10), skinMat);
   shin.position.set(0, -4.4, 0.15); g.add(shin);
   const foot = new THREE.Mesh(boxGeo, skinMat2);
-  foot.scale.set(1.7, 0.7, 2.6); foot.position.set(0, -5.6, 0.7); g.add(foot);
-  for (let i = -1; i <= 1; i++) {
+  foot.scale.set(1.8, 0.7, 2.7); foot.position.set(0, -5.6, 0.7); g.add(foot);
+  for (let i = 0; i < 4; i++) {   // four toes (90s suit)
     const cl = new THREE.Mesh(coneGeo, clawMat);
-    cl.scale.set(0.28, 0.7, 0.28); cl.rotation.x = Math.PI / 2;
-    cl.position.set(i * 0.55, -5.7, 2.1); g.add(cl);
+    cl.scale.set(0.26, 0.65, 0.26); cl.rotation.x = Math.PI / 2;
+    cl.position.set((i - 1.5) * 0.52, -5.7, 2.15); g.add(cl);
   }
   g.position.set(sx * 1.9, 5.9, 0);
   return g;
@@ -452,8 +459,8 @@ function buildTail(parent, x, y, z, r) {
     m.scale.set(1, 0.85, 1.25);
     m.position.set(px, py, pz);
     tailGroup.add(m);
-    const fin = new THREE.Mesh(coneGeo, finMat);
-    fin.scale.set(rr * 0.5, rr * 1.5, rr * 0.28);
+    const fin = new THREE.Mesh(plateGeo, finMat);   // jagged sail plate, not a smooth spike
+    fin.scale.set(rr * 0.34, rr * 1.6, rr * 0.8);
     fin.position.set(px, py + rr * 0.8, pz - rr * 0.2);
     tailGroup.add(fin);
     tailGroup.userData.segs.push({ mesh: m, fin, baseX: px, baseY: py, baseZ: pz, finY: py + rr * 0.8, finZ: pz - rr * 0.2 });
@@ -463,39 +470,76 @@ function buildTail(parent, x, y, z, r) {
 }
 
 const gz = new THREE.Group();
-const torso = new THREE.Mesh(new THREE.SphereGeometry(2.6, 14, 12), skinMat);
-torso.scale.set(1.25, 1.5, 1.1); torso.position.set(0, 8.2, 0); gz.add(torso);
+const torso = new THREE.Mesh(new THREE.SphereGeometry(2.8, 14, 12), skinMat);
+torso.scale.set(1.3, 1.35, 1.15); torso.position.set(0, 8.2, 0); gz.add(torso);
+// massive chest + broad-shouldered muscle (90s suit silhouette)
+const chest = new THREE.Mesh(new THREE.SphereGeometry(1.9, 12, 10), skinMat);
+chest.scale.set(1.25, 1.0, 0.9); chest.position.set(0, 9.3, 0.9); gz.add(chest);
+for (const sx of [-1, 1]) {
+  const delt = new THREE.Mesh(new THREE.SphereGeometry(1.0, 10, 8), skinMat);
+  delt.position.set(sx * 2.4, 9.9, 0.9); gz.add(delt);
+}
 const belly = new THREE.Mesh(new THREE.SphereGeometry(2.2, 12, 10), bellyMat);
 belly.scale.set(1.05, 1.3, 0.8); belly.position.set(0, 7.6, 1.1); gz.add(belly);
 const hips = new THREE.Mesh(new THREE.SphereGeometry(2.2, 12, 10), skinMat);
 hips.scale.set(1.2, 1, 1.1); hips.position.set(0, 5.6, -0.4); gz.add(hips);
-const neck = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.5, 2.6, 10), skinMat);
-neck.position.set(0, 10.6, 0.7); neck.rotation.x = 0.5; gz.add(neck);
+const neck = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.7, 2.6, 10), skinMat);   // thick neck
+neck.position.set(0, 11.4, 0.7); neck.rotation.x = 0.5; gz.add(neck);
+// rib-like grooves around the neck (ribbed-neck suit detail)
+for (let i = 0; i < 3; i++) {
+  const rib = new THREE.Mesh(new THREE.TorusGeometry(1.5 - i * 0.08, 0.08, 6, 12), skinMat2);
+  rib.position.set(0, 10.5 + i * 0.55, 0.26 + i * 0.17);
+  rib.rotation.x = Math.PI / 2 - 0.5;
+  gz.add(rib);
+}
 const head = new THREE.Group();
+head.scale.set(1.12, 1.12, 1.12);   // big 90s head — the skull reads clearly against the massive torso
 {
-  const skull = new THREE.Mesh(new THREE.SphereGeometry(1.35, 12, 10), skinMat);
-  skull.scale.set(0.85, 0.8, 1.25); head.add(skull);
+  // bigger, wider, flatter skull with a high crest (90s suit)
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(1.55, 12, 10), skinMat);
+  skull.scale.set(0.95, 0.72, 1.3); head.add(skull);
+  const crest = new THREE.Mesh(boxGeo, skinMat2);
+  crest.scale.set(0.14, 0.62, 2.0); crest.position.set(0, 1.08, 0.05); crest.rotation.x = -0.12; head.add(crest);
   const snout = new THREE.Mesh(boxGeo, skinMat);
-  snout.scale.set(1.15, 0.75, 1.5); snout.position.set(0, -0.25, 1.5); head.add(snout);
+  snout.scale.set(1.3, 0.72, 1.6); snout.position.set(0, -0.3, 1.55); head.add(snout);
+  // feline upper-lip ridge over the snout
+  const lip = new THREE.Mesh(boxGeo, skinMat2);
+  lip.scale.set(1.34, 0.16, 1.66); lip.position.set(0, 0.02, 1.55); head.add(lip);
+  // jaw hangs from its own pivot so the beam pose can open it
+  jawMesh = new THREE.Group();
   const jaw = new THREE.Mesh(boxGeo, skinMat2);
-  jaw.scale.set(1.0, 0.4, 1.4); jaw.position.set(0, -0.75, 1.4); head.add(jaw);
+  jaw.scale.set(1.1, 0.4, 1.5); jaw.position.set(0, -0.2, 0.7); jawMesh.add(jaw);
+  jawMesh.position.set(0, -0.66, 0.8); head.add(jawMesh);
+  // big amber irises in dark sockets — almost no visible sclera (Heisei eyes).
+  // positioned ON the skull surface (the ellipsoid front at this x/y is z~1.6), not buried inside it
+  const socketMat = new THREE.MeshBasicMaterial({ color: 0x14161a });
   for (const sx of [-1, 1]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), eyeMat);
-    eye.position.set(sx * 0.62, 0.18, 0.95); head.add(eye);
+    const socket = new THREE.Mesh(new THREE.SphereGeometry(0.26, 8, 6), socketMat);
+    socket.position.set(sx * 0.78, 0.3, 1.45); head.add(socket);
+    const iris = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 6), eyeMat);
+    iris.position.set(sx * 0.8, 0.3, 1.6); head.add(iris);
     const brow = new THREE.Mesh(boxGeo, skinMat2);
-    brow.scale.set(0.5, 0.18, 0.7); brow.position.set(sx * 0.6, 0.42, 0.85); brow.rotation.z = sx * -0.3; head.add(brow);
-    const tooth = new THREE.Mesh(coneGeo, clawMat);
-    tooth.scale.set(0.12, 0.3, 0.12); tooth.rotation.x = Math.PI; tooth.position.set(sx * 0.4, -0.62, 2.0); head.add(tooth);
+    brow.scale.set(0.66, 0.24, 0.85); brow.position.set(sx * 0.76, 0.52, 1.35); brow.rotation.z = sx * -0.35; head.add(brow);
+  }
+  // double rows of sharp teeth — upper row on the skull, lower row on the jaw pivot
+  for (let i = 0; i < 5; i++) {
+    const tx = (i - 2) * 0.26;
+    const up = new THREE.Mesh(coneGeo, clawMat);
+    up.scale.set(0.1, 0.28, 0.1); up.rotation.x = Math.PI;
+    up.position.set(tx, -0.68, 2.1 - Math.abs(i - 2) * 0.14); head.add(up);
+    const lo = new THREE.Mesh(coneGeo, clawMat);
+    lo.scale.set(0.09, 0.22, 0.09);
+    lo.position.set(tx, 0.02, 1.3 - Math.abs(i - 2) * 0.1); jawMesh.add(lo);
   }
   // back-of-head spines
   for (let i = 0; i < 3; i++) {
     const s = new THREE.Mesh(coneGeo, finMat);
-    s.scale.set(0.3, 0.9 - i * 0.2, 0.3);
-    s.position.set(0, 0.55 - i * 0.42, -1.15 - i * 0.12);
+    s.scale.set(0.32, 0.95 - i * 0.2, 0.32);
+    s.position.set(0, 0.5 - i * 0.42, -1.25 - i * 0.12);
     s.rotation.x = -0.7;
     head.add(s);
   }
-  head.position.set(0, 11.9, 1.5);
+  head.position.set(0, 13.15, 1.5);   // sits ON the shoulders, not sunk into them
   gz.add(head);
 
   // ---- SANTA HAT ----
@@ -510,7 +554,7 @@ const head = new THREE.Group();
   cone2.position.set(0, 2.15, -0.85); cone2.rotation.x = -0.9; hat.add(cone2);
   const pom = new THREE.Mesh(new THREE.SphereGeometry(0.34, 10, 8), hatWhite);
   pom.position.set(0, 2.35, -1.35); hat.add(pom);
-  hat.position.set(0, 0.55, -0.35);
+  hat.position.set(0, 0.42, -0.85);   // perched on the BACK of the skull so the crest stays visible
   hat.rotation.z = 0.12;
   head.add(hat);
 }
@@ -518,14 +562,26 @@ const legL = leg(-1), legR = leg(1);
 gz.add(legL); gz.add(legR);
 const armL = arm(-1), armR = arm(1);
 gz.add(armL); gz.add(armR);
-// dorsal fins — the 1989 sawtooth
-for (let i = 0; i < 7; i++) {
-  const f = new THREE.Mesh(coneGeo, finMat);
-  const s = 1.5 - Math.abs(i - 2) * 0.22;
-  f.scale.set(s * 0.5, s * 1.6, s * 0.3);
-  f.position.set(0, 9.8 - i * 0.95, -1.6 - Math.sin(i * 0.5) * 0.9);
-  f.rotation.x = -0.55;
+// dorsal plates — Heisei THREE-ROW arrangement: jagged sail plates, largest in the
+// middle of the back (not the shoulders), outer rows nearly as big as the middle row
+const PLATE_Z = [-2.75, -2.95, -3.05, -2.95, -2.8];   // bases sit ON the torso's back surface (z-radius ~3.2), not inside it
+const PLATE_Y = [10.1, 9.3, 8.3, 7.3, 6.5];
+const PLATE_S = [1.25, 1.85, 2.45, 1.95, 1.45];
+for (let i = 0; i < 5; i++) {
+  const s = PLATE_S[i], z = PLATE_Z[i], y = PLATE_Y[i];
+  const f = new THREE.Mesh(plateGeo, finMat);
+  f.scale.set(s * 0.3, s * 1.5, s * 0.75);
+  f.position.set(0, y, z);
+  f.rotation.x = -0.6;
   gz.add(f);
+  for (const sx of [-1, 1]) {   // outer rows
+    const o = new THREE.Mesh(plateGeo, finMat);
+    o.scale.set(s * 0.22, s * 0.95, s * 0.55);
+    o.position.set(sx * 1.3, y - 0.55, z - 0.1);
+    o.rotation.x = -0.55;
+    o.rotation.z = sx * -0.3;
+    gz.add(o);
+  }
 }
 buildTail(gz, 0, 6.4, -2.2, 1.5);
 gz.position.set(-HALF + 3 * BLOCK, 0, -HALF + 2 * BLOCK);
@@ -876,10 +932,11 @@ function updateFireworks(dt) {
 }// ============================== AUDIO (synth, no assets) ==============================
 let AC = null, master = null, muted = false;
 function initAudio() {
-  if (AC) return;
+  if (AC) { if (AC.state === 'suspended') AC.resume(); return; }   // iOS: contexts start suspended; resume inside the gesture
   try {
     AC = new (window.AudioContext || window.webkitAudioContext)();
     master = AC.createGain(); master.gain.value = 0.5; master.connect(AC.destination);
+    if (AC.state === 'suspended') AC.resume();
   } catch (e) { AC = null; }
 }
 function toggleMute() {
@@ -973,7 +1030,8 @@ function sfxVictoryMelody() {  // Jingle Bells chorus
 // a lookahead loop so it stays in sync even if the tab throttles.
 const MN = {
   G3: 196.00, A3: 220.00, B3: 246.94, C4: 261.63, D4: 293.66, E4: 329.63,
-  E2: 82.41, G2: 98.00, A2: 110.00, C3: 130.81, E3: 164.81
+  E2: 82.41, G2: 98.00, A2: 110.00, C3: 130.81, E3: 164.81,
+  D3: 146.83, Eb3: 155.56, F3: 174.61, Gs3: 207.65, Bb2: 116.54, Bb3: 233.08, Ds4: 311.13
 };
 const G_BEAT = 60 / 116;   // 116 BPM march
 const G_LOOP = 18;         // beats per loop
@@ -1018,10 +1076,55 @@ function secMarch(t0, withBells) {
   for (const m of G_MEL) brassNote(m[0], t0 + m[1] * G_BEAT, m[2] * G_BEAT * 0.92, 0.16);
   for (let b = 0; b < G_LOOP - 0.24; b += 0.5) {
     const onBeat = (b % 1) < 0.01;
-    brassNote(MN.A2, t0 + b * G_BEAT, 0.40 * G_BEAT, onBeat ? 0.14 : 0.08);
+    // pounding open-fifth bass: E2 root with the A2 fifth — the march's thunder
+    brassNote((b % 4) < 0.01 ? MN.E2 : MN.A2, t0 + b * G_BEAT, 0.40 * G_BEAT, onBeat ? 0.15 : 0.08);
     if (withBells && !onBeat) bellAt(1567.98, t0 + b * G_BEAT, 0.09, 0.035);   // sleigh-bell ticks
   }
   for (let b = 0; b < G_LOOP; b += 2) timpani(t0 + b * G_BEAT, 0.22);
+  return G_LOOP;
+}
+// "Godzilla Theme" (codified 1964, Ifukube): the slow, jagged low-brass line the whole
+// franchise hangs on — tritone drops (-6 semitones), a semitone climb, and the famous
+// ending on three rising semitones (0-1-2-3). Sparse timpani + a subterranean drone.
+const GT_MEL = [
+  [MN.A3, 0.0, 1.5],
+  [MN.Eb3, 1.5, 1.5],    // tritone drop
+  [MN.E3, 3.0, 1.0],     // semitone climb
+  [MN.Bb2, 4.0, 2.0],    // tritone drop
+  [MN.D3, 6.0, 1.0],
+  [MN.F3, 7.0, 1.0],
+  [MN.G3, 8.0, 1.5],
+  [MN.Eb3, 9.5, 1.0],    // jagged leap back down
+  [MN.A3, 10.5, 1.0],
+  [MN.Gs3, 11.5, 0.75],  // the 0-1-2-3 rise begins
+  [MN.A3, 12.25, 0.75],
+  [MN.Bb3, 13.0, 0.75],
+  [MN.B3, 13.75, 2.2]
+];
+const GT_LEN = 16;
+function secTheme(t0) {
+  for (const m of GT_MEL) brassNote(m[0], t0 + m[1] * G_BEAT, m[2] * G_BEAT * 0.95, 0.2);
+  for (let b = 0; b < GT_LEN; b += 4) timpani(t0 + b * G_BEAT, 0.18);
+  brassNote(MN.E2, t0, GT_LEN * G_BEAT * 0.92, 0.06);   // subterranean drone under it
+  return GT_LEN;
+}
+// March B — the "thicker repeat": melody doubled at the octave, an accented D# clash
+// (Ifukube's dissonance in the repeat section), and a syncopated-accent tail that
+// slingshots back into the next section.
+function secMarchB(t0) {
+  for (const m of G_MEL) {
+    brassNote(m[0], t0 + m[1] * G_BEAT, m[2] * G_BEAT * 0.92, 0.15);
+    brassNote(m[0] * 2, t0 + m[1] * G_BEAT, m[2] * G_BEAT * 0.9, 0.045);   // octave doubling = thicker
+  }
+  brassNote(MN.Ds4, t0 + 12 * G_BEAT, 0.5 * G_BEAT, 0.2);    // accented D# against the C-B-A line
+  for (let b = 0; b < G_LOOP - 0.24; b += 0.5) {
+    const onBeat = (b % 1) < 0.01;
+    brassNote((b % 4) < 0.01 ? MN.E2 : MN.A2, t0 + b * G_BEAT, 0.4 * G_BEAT, onBeat ? 0.15 : 0.08);
+  }
+  const coda = [[MN.C4, 15.0], [MN.A3, 15.5], [MN.C4, 16.0], [MN.G3, 16.5], [MN.C4, 17.0]];
+  for (const c of coda) brassNote(c[0], t0 + c[1] * G_BEAT, 0.42 * G_BEAT, 0.19);   // syncopated accents
+  for (let b = 0; b < G_LOOP; b += 2) timpani(t0 + b * G_BEAT, 0.22);
+  timpani(t0 + 17.5 * G_BEAT, 0.3);
   return G_LOOP;
 }
 // Jingle Bells chorus (public domain, 1857) — bells lead, warm brass an octave below
@@ -1056,12 +1159,15 @@ function secBridge(t0) {   // timpani roll + C-B-A run that launches back into t
 }
 let secIdx = 0;
 const SECTIONS = [
-  t => secMarch(t, false),
-  t => secJingle(t),
-  t => secMarch(t, true),
-  t => secBridge(t)
+  t => secMarch(t, false),     // March A — full melody, pounding open-fifth bass
+  t => secTheme(t),            // the iconic slow Godzilla Theme (tritone + 0-1-2-3)
+  t => secMarch(t, true),      // March with sleigh bells
+  t => secJingle(t),           // Jingle Bells chorus
+  t => secMarchB(t),           // thicker repeat + D# clash + syncopated tail
+  t => secBridge(t)            // timpani build back into the march
 ];
 function scheduleLoop(t0) {
+  if (AC && t0 < AC.currentTime) t0 = AC.currentTime;   // defensive: never schedule into the past
   const sec = SECTIONS[secIdx];
   secIdx = (secIdx + 1) % SECTIONS.length;
   return sec(t0) * G_BEAT;
@@ -1217,6 +1323,13 @@ scene.add(beamLight);
 const muzzle = new THREE.Object3D();
 muzzle.position.set(0, -0.5, 2.3);
 head.add(muzzle);
+// The beam "morphs out of the mouth": it grows from the muzzle over ~0.24s instead of
+// appearing at full length, with a flash at the lips that fades as it extends.
+let beamGrow = 0, flashT = 0;
+const mouthFlash = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8),
+  new THREE.MeshBasicMaterial({ color: 0xcfeeff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
+mouthFlash.visible = false;
+scene.add(mouthFlash);
 
 function beamPress() {
   if (state !== 'play' || beamState !== 'idle' || tailState !== 'idle' || stompState !== 'idle' || cdT > 0) return;
@@ -1257,6 +1370,10 @@ function startFire() {
   // Fire along Godzilla's CURRENT facing (set by the move stick) — do NOT snap to the
   // camera. Snapping made him whirl back to the camera direction on every shot, so
   // steering to a new heading then firing would snap back to the old one. Now: steer = aim.
+  // morph start: the beam grows out of the mouth; the lip flash fades as it extends
+  beamGrow = 0; flashT = 0.35;
+  mouthFlash.visible = true;
+  mouthFlash.material.color.setHex(xmas ? 0xff6677 : 0xcfeeff);
   beamState = 'fire';
   $('beambtn').classList.remove('charge');
   $('beambtn').classList.add('fire');
@@ -1268,6 +1385,9 @@ function endFire() {
   $('beambtn').classList.remove('fire');
   beamGroup.visible = false;
   beamStripe.visible = false;
+  mouthFlash.visible = false;
+  beamGrow = 0; flashT = 0;
+  finMat.emissive.setHex(0x1a2a3a);   // plates cool back down
   beamLight.intensity = 0;
   beamLight.color.setHex(0x66aaff);
   stopBeamHum();
@@ -1276,20 +1396,37 @@ const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _dir = new THREE.Vec
 function updateBeam(dt) {
   if (beamState === 'charge') {
     chargeT += dt;
+    // Heisei tell: the dorsal plates glow from within as the charge builds
+    const g = Math.min(1, chargeT / CHARGE_MAX);
+    finMat.emissive.setRGB(0.1 * g, 0.42 * g, 0.75 * g);
     if (chargeT >= CHARGE_MAX) startFire();   // auto-fire at full charge
     return;
   }
   if (beamState !== 'fire') return;
   fireT -= dt;
+  beamGrow = Math.min(1, beamGrow + dt / 0.24);
+  const grow = 1 - Math.pow(1 - beamGrow, 3);            // ease-out: morphs out of the mouth
   muzzle.getWorldPosition(_v1);
   _dir.set(Math.sin(gz.rotation.y), 0, Math.cos(gz.rotation.y));
-  _v2.copy(_v1).addScaledVector(_dir, beamLen);
+  const len = beamLen * grow;
+  _v2.copy(_v1).addScaledVector(_dir, len);
   // orient cylinder between muzzle and end point
   const mid = _v1.clone().add(_v2).multiplyScalar(0.5);
   beamGroup.position.copy(mid);
-  beamGroup.scale.set(beamR, _v1.distanceTo(_v2), beamR);
+  const gr = beamR * (0.35 + 0.65 * grow);
+  beamGroup.scale.set(gr, Math.max(len, 0.01), gr);
   beamGroup.lookAt(_v2);
   beamGroup.rotateX(Math.PI / 2);
+  // the lip flash fades as the beam extends
+  if (flashT > 0) {
+    flashT -= dt;
+    const fk = Math.max(0, flashT / 0.35);
+    mouthFlash.position.copy(_v1);
+    mouthFlash.scale.setScalar(0.5 + (1 - fk) * 2.2);
+    mouthFlash.material.opacity = fk * 0.85;
+    if (flashT <= 0) mouthFlash.visible = false;
+  }
+  finMat.emissive.setRGB(0.2, 0.55, 0.9);   // plates stay lit while firing
   const pulse = 0.85 + Math.sin(gameT * 40) * 0.15;
   beamGroup.children[0].scale.x = beamGroup.children[0].scale.z = pulse;
   if (lastFireTier === 'xmas') {
@@ -1343,13 +1480,14 @@ function updateBeamDamage(dt) {
   }
 }
 
-// --- tail whip ---
-const TAIL_R = 27;
+// --- tail smash: raise the tail high, then slam it into the snow — the shockwave
+// topples buildings. The BODY keeps its heading, so the player can keep moving.
+const TAIL_R = 26;
 let tailState = 'idle', tailT = 0, tailHitDone = false;
-const TAIL_DUR = 0.55;
+const TAIL_RAISE = 0.2, TAIL_SLAM = 0.13, TAIL_RECOVER = 0.42;
 function tailPress() {
   if (state !== 'play' || tailState !== 'idle' || beamState !== 'idle' || stompState !== 'idle') return;
-  tailState = 'spin'; tailT = TAIL_DUR;
+  tailState = 'raise'; tailT = TAIL_RAISE;
   sfxWhoosh();
 }
 function sfxWhoosh() {
@@ -1362,11 +1500,36 @@ function sfxWhoosh() {
   const g = AC.createGain(); g.gain.value = 0.3;
   s.connect(f); f.connect(g); g.connect(master); s.start(t);
 }
-// The whip is a traveling wave down the tail pivot — the BODY keeps its heading,
-// so the player can keep moving forward while the tail animation plays.
+// The smash is a raise-and-slam on the tail pivot — the BODY keeps its heading, so the
+// player can keep moving forward while the tail slams. Impact lands on the ground behind
+// Godzilla; everything caught in the shockwave topples away from it.
+function tailImpact() {
+  const ry = gz.rotation.y;
+  const ix = gz.position.x - Math.sin(ry) * 13;
+  const iz = gz.position.z - Math.cos(ry) * 13;
+  let n = 0;
+  for (const b of buildings) {
+    if (b.destroyed) continue;
+    const d = Math.hypot(b.x - ix, b.z - iz);
+    if (d < TAIL_R + b.radius) {
+      destroyBuilding(b, false, { x: (b.x - ix) / (d || 1), z: (b.z - iz) / (d || 1) });   // topple away from the slam
+      n++;
+    }
+  }
+  for (const c of cars) {
+    if (!c.userData.dead && Math.hypot(c.position.x - ix, c.position.z - iz) < TAIL_R + 3) flattenCar(c);
+  }
+  n += collectInRadius(ix, iz, TAIL_R * 0.7);
+  spawnRing(ix, iz, TAIL_R, 0.45, 0xffcf7d);
+  spawnRing(ix, iz, TAIL_R * 0.55, 0.3, 0xffffff);
+  spawnDebris(ix, iz, 18, 1.5, 1);
+  shake = Math.max(shake, 0.7);
+  sfxBoom();
+  if (n > 0) updateHUD();
+}
 function updateTail(dt) {
   const segs = tailGroup.userData.segs;
-  if (tailState !== 'spin') {
+  if (tailState === 'idle') {
     // gentle idle sway so the tail never looks frozen
     if (segs) for (let i = 0; i < segs.length; i++) {
       const s = segs[i], w = Math.sin(gameT * 1.6 - i * 0.55) * 0.10 * (i + 1) / segs.length;
@@ -1374,38 +1537,34 @@ function updateTail(dt) {
       s.mesh.position.y = s.baseY; s.fin.position.y = s.finY;
       s.mesh.position.z = s.baseZ; s.fin.position.z = s.finZ;
     }
-    tailGroup.rotation.y = 0;
+    tailGroup.rotation.x = 0; tailGroup.rotation.y = 0;
     return;
   }
   tailT -= dt;
-  const k = 1 - Math.max(0, tailT) / TAIL_DUR;           // 0 → 1 over the whip
-  const swing = Math.sin(k * Math.PI) * 1.9;             // sweep out and back
-  tailGroup.rotation.y = swing;
-  if (segs) for (let i = 0; i < segs.length; i++) {
-    // traveling wave: each segment lags a bit behind the pivot sweep
-    const lag = Math.sin(k * Math.PI * 2 - i * 0.7) * 0.55 * (i / segs.length) * Math.sin(k * Math.PI);
-    const s = segs[i];
-    s.mesh.position.x = s.baseX + lag; s.fin.position.x = s.baseX + lag;
-    s.mesh.position.y = s.baseY + Math.abs(lag) * 0.25; s.fin.position.y = s.finY + Math.abs(lag) * 0.25;
-    s.mesh.position.z = s.baseZ; s.fin.position.z = s.finZ;
-  }
-  if (tailT <= 0.28 && !tailHitDone) {
-    tailHitDone = true;
-    let n = 0;
-    for (const b of buildings) {
-      if (b.destroyed) continue;
-      if (Math.hypot(b.x - gz.position.x, b.z - gz.position.z) < TAIL_R + b.radius) { destroyBuilding(b); n++; }
+  if (tailState === 'raise') {
+    // anticipation: the tail lifts high, ready to come down
+    const k = 1 - Math.max(0, tailT) / TAIL_RAISE;
+    tailGroup.rotation.x = k * 0.95;
+    if (tailT <= 0) { tailState = 'slam'; tailT = TAIL_SLAM; }
+  } else if (tailState === 'slam') {
+    // fast accelerating slam down past horizontal
+    const k = 1 - Math.max(0, tailT) / TAIL_SLAM;
+    tailGroup.rotation.x = 0.95 - 1.25 * k * k;
+    if (segs) for (let i = 0; i < segs.length; i++) {
+      const lag = Math.sin(Math.min(k, 1) * Math.PI) * 0.45 * (i / segs.length);
+      const s = segs[i];
+      s.mesh.position.x = s.baseX; s.fin.position.x = s.baseX;
+      s.mesh.position.y = s.baseY - lag * 0.5; s.fin.position.y = s.finY - lag * 0.5;
+      s.mesh.position.z = s.baseZ; s.fin.position.z = s.finZ;
     }
-    for (const c of cars) {
-      if (!c.userData.dead && Math.hypot(c.position.x - gz.position.x, c.position.z - gz.position.z) < TAIL_R + 3) flattenCar(c);
+    if (tailT <= 0 && !tailHitDone) { tailHitDone = true; tailImpact(); }
+    if (tailT < 0) {
+      // recovery: ease the tail back up to neutral
+      const rk = Math.min(1, -tailT / TAIL_RECOVER);
+      tailGroup.rotation.x = -0.3 * (1 - rk * rk * (3 - 2 * rk));
     }
-    n += collectInRadius(gz.position.x, gz.position.z, TAIL_R);
-    spawnRing(gz.position.x, gz.position.z, TAIL_R, 0.4, 0xffcf7d);
-    shake = Math.max(shake, 0.5);
-    sfxBoom();
-    if (n > 0) updateHUD();
+    if (tailT <= -TAIL_RECOVER) { tailState = 'idle'; tailHitDone = false; tailGroup.rotation.x = 0; }
   }
-  if (tailT <= 0) { tailState = 'idle'; tailHitDone = false; tailGroup.rotation.y = 0; }
 }
 
 // --- stomp ---
@@ -1413,22 +1572,31 @@ const STOMP_R = 40;
 let stompState = 'idle', stompT = 0, stompY = 0, stompCD = 0;
 function stompPress() {
   if (state !== 'play' || stompState !== 'idle' || stompCD > 0 || beamState !== 'idle' || tailState !== 'idle') return;
-  stompState = 'up'; stompT = 0; stompY = 0;
+  stompState = 'crouch'; stompT = 0; stompY = 0;   // coil down before the leap
 }
 function updateStomp(dt) {
   if (stompCD > 0) stompCD -= dt;
-  if (stompState === 'up') {
-    stompT += dt; stompY = Math.min(14, stompY + dt * 40);
+  if (stompState === 'crouch') {
+    stompT += dt;
+    stompY = -Math.min(1.1, stompT * 8);           // squash low, winding up
+    if (stompT >= 0.14) { stompState = 'up'; stompT = 0; }
+  } else if (stompState === 'up') {
+    stompT += dt; stompY = Math.min(14, stompY + dt * 46);   // leap
     if (stompY >= 14) { stompState = 'down'; }
   } else if (stompState === 'down') {
-    stompY -= dt * 55;
+    stompY -= dt * 62;                                       // slam down
     if (stompY <= 0) {
-      stompY = 0; stompState = 'idle'; stompCD = 5;
+      stompY = 0; stompState = 'land'; stompT = 0; stompCD = 5;
       // impact!
       let n = collectInRadius(gz.position.x, gz.position.z, STOMP_R);
       for (const b of buildings) {
         if (b.destroyed) continue;
-        if (Math.hypot(b.x - gz.position.x, b.z - gz.position.z) < STOMP_R + b.radius) { destroyBuilding(b); n++; }
+        const dx = b.x - gz.position.x, dz = b.z - gz.position.z;
+        if (Math.hypot(dx, dz) < STOMP_R + b.radius) {
+          const d = Math.hypot(dx, dz) || 1;
+          destroyBuilding(b, false, { x: dx / d, z: dz / d });   // topple away from the impact
+          n++;
+        }
       }
       for (const c of cars) {
         if (!c.userData.dead && Math.hypot(c.position.x - gz.position.x, c.position.z - gz.position.z) < STOMP_R + 3) flattenCar(c);
@@ -1440,6 +1608,11 @@ function updateStomp(dt) {
       sfxBoom(); sfxThud();
       if (n > 0) updateHUD();
     }
+  } else if (stompState === 'land') {
+    // landing squash before standing back up
+    stompT += dt;
+    stompY = -Math.min(0.9, stompT * 10) * Math.max(0, 1 - stompT / 0.16);
+    if (stompT >= 0.16) { stompState = 'idle'; stompY = 0; }
   }
 }
 
@@ -1478,7 +1651,7 @@ function collectGift(g, quiet) {
   updateHUD();
   if (giftsFound >= GIFTS_N) winGame();
 }
-function destroyBuilding(b, quiet) {
+function destroyBuilding(b, quiet, tilt) {
   if (b.destroyed) return;
   b.destroyed = true;
   destroyedCount++;
@@ -1488,8 +1661,8 @@ function destroyBuilding(b, quiet) {
     capMesh.setMatrixAt(b.capIndex, m);
     capMesh.instanceMatrix.needsUpdate = true;
   }
-  // collapse animation via scale over time
-  b.collapsing = { t: 0 };
+  // collapse animation via scale over time; `tilt` topples it away from the blast
+  b.collapsing = { t: 0, tilt: tilt || null };
   spawnDebris(b.x, b.z, Math.min(14, 4 + b.h / 8), 1.4 + b.h / 40, b.h * 0.5);
   spawnRing(b.x, b.z, b.radius + 8, 0.5, 0xbfd4ff);
   shake = Math.max(shake, Math.min(0.8, b.h / 60));
@@ -1589,8 +1762,8 @@ function updateArrow() {
 }
 
 // ============================== UPDATE LOOP ==============================
-let moveSpeed = 0, walkAmt = 0, strideT = 0, footSide = 1;
-const WALK_MAX = 9.5, RUN_MIN = 0.88, RUN_MAX = 17.5;
+let moveSpeed = 0, walkAmt = 0, strideT = 0, footSide = 1, runBlend = 0, firePose = 0;
+const WALK_MAX = 12.5, RUN_MIN = 0.88, RUN_MAX = 23;   // 90s Godzilla: faster walk AND run
 function update(dt) {
   gameT += dt;
   if (state === 'play') {
@@ -1627,10 +1800,10 @@ function update(dt) {
     let targetSpeed;
     if (mag >= RUN_MIN) targetSpeed = WALK_MAX + (RUN_MAX - WALK_MAX) * ((mag - RUN_MIN) / (1 - RUN_MIN));
     else targetSpeed = WALK_MAX * (mag / RUN_MIN);
-    moveSpeed += (targetSpeed - moveSpeed) * Math.min(1, dt * 5);
+    moveSpeed += (targetSpeed - moveSpeed) * Math.min(1, dt * 6);
     gz.position.x += Math.sin(gz.rotation.y) * moveSpeed * dt;
     gz.position.z += Math.cos(gz.rotation.y) * moveSpeed * dt;
-    walkAmt += dt * (3.5 + moveSpeed * 0.85);   // stride rate follows speed — a run looks like a run
+    walkAmt += dt * (3.5 + moveSpeed * 1.05);   // stride rate follows speed — a run looks like a run
     // snow footprints: one press every ~4.6m of travel, alternating feet
     if (moveSpeed > 2) {
       strideT += moveSpeed * dt;
@@ -1641,6 +1814,9 @@ function update(dt) {
     walkAmt += dt * 2;
     strideT = 0;
   }
+  // run blend: 1 at full-stick run speed, eased — drives the distinct run pose
+  const rbTarget = (moving && mag >= RUN_MIN) ? 1 : 0;
+  runBlend += (rbTarget - runBlend) * Math.min(1, dt * 5);
   // keyboard abilities
   if (keys.Space) { if (!keys._spaceLatched) { keys._spaceLatched = true; beamPress(); } }
   else { if (keys._spaceLatched) { keys._spaceLatched = false; beamRelease(); } }
@@ -1660,7 +1836,7 @@ function update(dt) {
       const d = Math.hypot(dx, dz);
       const minD = b.radius + 3.5;
       if (d < minD) {
-        if (moveSpeed > 6) { destroyBuilding(b); }
+        if (moveSpeed > 6) { destroyBuilding(b, false, { x: dx / (d || 1), z: dz / (d || 1) }); }
         else {
           // push out
           const push = (minD - d);
@@ -1674,15 +1850,28 @@ function update(dt) {
   // ---- walk / run / idle animation ----
   const wp = Math.sin(walkAmt);
   const swingAmp = Math.min(1, moveSpeed / 8);
-  legL.rotation.x = wp * 0.55 * swingAmp;
-  legR.rotation.x = -wp * 0.55 * swingAmp;
-  armL.rotation.x = -wp * (0.22 + moveSpeed * 0.012);
-  armR.rotation.x = wp * (0.22 + moveSpeed * 0.012);
+  const legSwing = 0.55 + runBlend * 0.45;          // longer strides at a run
+  legL.rotation.x = wp * legSwing * swingAmp;
+  legR.rotation.x = -wp * legSwing * swingAmp;
+  const armSwing = 0.22 + moveSpeed * 0.012 + runBlend * 0.3;
+  armL.rotation.x = -wp * armSwing;
+  armR.rotation.x = wp * armSwing;
   torso.rotation.z = Math.sin(gameT * 1.4) * 0.02 + wp * 0.03 * swingAmp;
-  torso.rotation.x = Math.min(0.16, moveSpeed * 0.009);   // forward lean at a run
+  torso.rotation.x = Math.min(0.34, moveSpeed * 0.009 + runBlend * 0.15);   // deep forward lean at a run
   head.rotation.y = Math.sin(gameT * 0.7) * 0.12;
-  head.rotation.x = Math.sin(gameT * 1.1) * 0.05 - 0.05 - Math.min(0.08, moveSpeed * 0.005);
-  gz.position.y = stompY + Math.abs(wp) * (0.12 + moveSpeed * 0.004) * swingAmp;
+  head.rotation.x = Math.sin(gameT * 1.1) * 0.05 - 0.05 - Math.min(0.08, moveSpeed * 0.005) + runBlend * 0.09;   // head stays level while the body leans
+  gz.position.y = stompY + Math.abs(wp) * (0.12 + moveSpeed * 0.004 + runBlend * 0.12) * swingAmp;   // bigger bounce at a run
+
+  // ---- beam firing pose: jaw drops open, head thrusts up and forward, arms brace back ----
+  const poseTarget = beamState === 'fire' ? 1 : beamState === 'charge' ? Math.min(1, chargeT / CHARGE_MAX) * 0.5 : 0;
+  firePose += (poseTarget - firePose) * Math.min(1, dt * 9);
+  head.position.z = 1.5 + 0.5 * firePose;
+  head.rotation.x -= 0.3 * firePose;
+  if (jawMesh) jawMesh.rotation.x = 0.55 * firePose;
+  armL.rotation.x -= 0.45 * firePose;
+  armR.rotation.x -= 0.45 * firePose;
+  torso.rotation.x -= 0.1 * firePose;
+
   blob.position.set(gz.position.x, 0.06, gz.position.z);
   blob.scale.setScalar(1 - stompY * 0.02);
 
@@ -1691,13 +1880,25 @@ function update(dt) {
   updateTail(dt);
   updateStomp(dt);
 
-  // ---- collapsing buildings ----
+  // ---- collapsing buildings: sink, and topple away from the blast if tilted ----
   for (const b of buildings) {
     if (b.collapsing) {
       b.collapsing.t += dt;
       const k = Math.min(1, b.collapsing.t / 0.7);
-      b.mesh.scale.y = b.h * (1 - k * 0.92);
-      b.mesh.position.y = b.h * (1 - k * 0.92) / 2;
+      const e = k * k * (3 - 2 * k);                        // smoothstep
+      const hEff = b.h * (1 - e * 0.92);
+      b.mesh.scale.y = hEff;
+      if (b.collapsing.tilt) {
+        const tl = b.collapsing.tilt;
+        const ang = 1.1 * e;
+        b.mesh.rotation.x = tl.z * ang;
+        b.mesh.rotation.z = -tl.x * ang;
+        b.mesh.position.y = hEff / 2;
+        b.mesh.position.x = b.x + tl.x * Math.sin(ang) * b.h * 0.25;
+        b.mesh.position.z = b.z + tl.z * Math.sin(ang) * b.h * 0.25;
+      } else {
+        b.mesh.position.y = hEff / 2;
+      }
       if (k >= 1) { b.mesh.visible = false; b.collapsing = null; }
     }
   }
@@ -1856,6 +2057,20 @@ window.G = {
   get musicOn() { return musicOn; },
   get musicSection() { return secIdx; },
   _tailGroup() { return tailGroup; },
+  get runBlend() { return Math.round(runBlend * 100) / 100; },
+  get beamGrow() { return Math.round(beamGrow * 100) / 100; },
+  get jawOpen() { return jawMesh ? Math.round(jawMesh.rotation.x * 100) / 100 : null; },
+  get flashOn() { return mouthFlash.visible; },
+  _tailPhase() { return { state: tailState, rotX: Math.round(tailGroup.rotation.x * 100) / 100 }; },
+  _buildings() {
+    return buildings.map(b => ({
+      x: Math.round(b.x), z: Math.round(b.z), r: Math.round(b.radius * 10) / 10,
+      destroyed: !!b.destroyed,
+      collapsing: !!b.collapsing,
+      tilted: !!(b.collapsing && b.collapsing.tilt),
+      rotX: Math.round((b.mesh.rotation.x || 0) * 100) / 100
+    }));
+  },
   forceWeather(m) { weather.mode = m; weather.t = 0; weather.dur = 60; weather.target = m === 'blizzard' ? 1 : m === 'brisk' ? 0.7 : 0.35; weather.windTarget = (Math.random() < 0.5 ? -1 : 1) * (m === 'blizzard' ? 9 : m === 'brisk' ? 3 : 0.6); },
   setSnow(v) { snowAccum = v; },
   _beamParams() { return { tier: lastFireTier, dmg: Math.round(beamDmg), len: Math.round(beamLen), r: Math.round(beamR * 100) / 100, stripe: beamStripe.visible }; },
@@ -1864,6 +2079,7 @@ window.G = {
   _footprintsActive() { return footprints.filter(f => f.life > 0).length; },
   _forceSection(i) { secIdx = i; },
   _schedAt(t) { return scheduleLoop(t); },   // test hook: schedule one section at absolute time t, returns seconds
+  _acTime() { return AC ? AC.currentTime : 0; },
   get tailState() { return tailState; },
   get stompState() { return stompState; },
   get stompCD() { return Math.round(stompCD * 10) / 10; },
