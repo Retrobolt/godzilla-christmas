@@ -1434,9 +1434,15 @@ addEventListener('pointerup', endPointer);
 addEventListener('pointercancel', endPointer);
 addEventListener('keydown', e => {
   keys[e.code] = true;
+  if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();   // keep the page from scrolling out from under the game
   if (e.code === 'Enter' && state === 'menu') startGame();
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
+// The browser only delivers keydown to the page when the document holds focus. After load — or
+// after tapping a HUD button, whose pointerdown is preventDefault-ed — focus can sit outside the
+// page (omnibox etc.), so keystrokes never reach the game. Re-grab focus on every press.
+renderer.domElement.tabIndex = -1;
+window.addEventListener('pointerdown', () => { try { renderer.domElement.focus({ preventScroll: true }); } catch (err) {} }, true);
 
 // ============================== ABILITIES ==============================
 // --- atomic breath ---
@@ -2071,16 +2077,15 @@ function update(dt) {
   // ---- movement (joystick / touch). WASD & the arrow keys now drive the CAMERA (below),
   // flipped between the two key sets by the topbar button. ----
   let ix = joyVec.x, iy = joyVec.y;
-  // ---- keyboard camera: orbit with WASD or the arrow keys, per keyCamMode (matches touch-drag directions) ----
-  if (state === 'play') {
-    const ck = keyCamMode === 'wasd'
-      ? { l: keys.KeyA, r: keys.KeyD, u: keys.KeyW, d: keys.KeyS }
-      : { l: keys.ArrowLeft, r: keys.ArrowRight, u: keys.ArrowUp, d: keys.ArrowDown };
-    if (ck.l) camYaw += dt * 1.9;
-    if (ck.r) camYaw -= dt * 1.9;
-    if (ck.u) camPitch = Math.max(0.08, camPitch - dt * 1.1);
-    if (ck.d) camPitch = Math.min(1.2, camPitch + dt * 1.1);
-  }
+  // ---- keyboard camera: orbit with WASD or the arrow keys, per keyCamMode (matches touch-drag
+  // directions). Not gated on 'play', so it also responds on the start screen / end overlays. ----
+  const ck = keyCamMode === 'wasd'
+    ? { l: keys.KeyA, r: keys.KeyD, u: keys.KeyW, d: keys.KeyS }
+    : { l: keys.ArrowLeft, r: keys.ArrowRight, u: keys.ArrowUp, d: keys.ArrowDown };
+  if (ck.l) camYaw += dt * 1.9;
+  if (ck.r) camYaw -= dt * 1.9;
+  if (ck.u) camPitch = Math.max(0.08, camPitch - dt * 1.1);
+  if (ck.d) camPitch = Math.min(1.2, camPitch + dt * 1.1);
   const mag = Math.min(1, Math.hypot(ix, iy));
   // Movement + steering allowed during beam fire: the beam fires along the facing and
   // recomputes from the muzzle every frame, so walking/turning sweeps it across buildings.
