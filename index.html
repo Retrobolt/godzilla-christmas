@@ -31,6 +31,8 @@ right:calc(12px + env(safe-area-inset-right));display:flex;align-items:flex-star
 #devfill{height:100%;width:0%;background:linear-gradient(90deg,#2eb85c,#7dff9e,#ffd54a);transition:width .2s;}
 #mutebtn{pointer-events:auto;background:rgba(16,24,40,.8);border:1px solid #39445f;color:#e8f0ff;
 border-radius:10px;font-size:16px;width:42px;height:34px;line-height:1;padding:0;}
+#camkeybtn{pointer-events:auto;background:rgba(16,24,40,.8);border:1px solid #39445f;color:#e8f0ff;
+border-radius:10px;font-size:9px;font-weight:800;letter-spacing:.5px;width:58px;height:34px;line-height:1;padding:0;}
 #joybase{position:fixed;z-index:9;width:118px;height:118px;margin:-59px 0 0 -59px;border-radius:50%;
 border:2px solid rgba(160,200,255,.4);background:rgba(20,32,56,.3);display:none;pointer-events:none;}
 #joyknob{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;
@@ -121,6 +123,7 @@ text-shadow:0 0 18px rgba(255,180,60,.8),0 2px 6px #000;opacity:0;transition:opa
     <div id="devbar"><div id="devfill"></div></div>
     <div id="nextgift">🎁 NEAREST GIFT —</div>
   </div>
+  <button id="camkeybtn">WASD</button>
   <button id="mutebtn">🔊</button>
 </div>
 <div id="alertbox"></div>
@@ -922,7 +925,7 @@ const flameTex = makeFlameTex();
 const FIRE_N = 360;
 const firePool = [], fireParts = [];
 for (let i = 0; i < FIRE_N; i++) {
-  const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: flameTex, color: 0xff8822, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
+  const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: flameTex, color: 0xff8822, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
   m.visible = false; scene.add(m); firePool.push(m);
 }
 let fireCursor = 0;
@@ -940,10 +943,10 @@ function spawnFire(x, y, z, count, spread, rise) {
   }
 }
 
-const SMOKE_N = 160;
+const SMOKE_N = 240;
 const smokePool = [], smokeParts = [];
 for (let i = 0; i < SMOKE_N; i++) {
-  const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: emberTex, color: 0x565b66, transparent: true, opacity: 0, depthWrite: false }));
+  const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: emberTex, color: 0x8b919c, transparent: true, opacity: 0, depthWrite: false, fog: false }));
   m.visible = false; scene.add(m); smokePool.push(m);
 }
 let smokeCursor = 0;
@@ -952,10 +955,10 @@ function spawnSmoke(x, y, z, count, spread) {
   for (let i = 0; i < count; i++) {
     const m = smokePool[smokeCursor]; smokeCursor = (smokeCursor + 1) % SMOKE_N;
     m.visible = true;
-    const s = (2 + Math.random() * 3) * spread;
+    const s = (3 + Math.random() * 4) * spread;
     m.scale.set(s, s, 1);
     m.position.set(x + (Math.random() - 0.5) * 4 * spread, y + Math.random() * 2, z + (Math.random() - 0.5) * 4 * spread);
-    smokeParts.push({ m, vy: 2.5 + Math.random() * 2.5, t: 0, life: 1.5 + Math.random() * 1.3, s0: s });
+    smokeParts.push({ m, vy: 3 + Math.random() * 3, t: 0, life: 2.4 + Math.random() * 1.8, s0: s });
   }
 }
 
@@ -1386,6 +1389,7 @@ let joyId = null, joyOrigin = { x: 0, y: 0 };
 let camId = null, camLast = { x: 0, y: 0 };
 let camYaw = Math.PI * 0.75, camPitch = 0.42, camDist = 34;
 const keys = {};
+let keyCamMode = 'wasd';   // which key set orbits the camera: 'wasd' or 'arrows' (topbar button flips it)
 
 function setKnob(dx, dy) {
   const k = $('joyknob');
@@ -1648,7 +1652,7 @@ function updateBeamDamage(dt) {
 // is per-building; the flickering lights come from a fixed pool (part2).
 function startBurn(b, big) {
   if (b.burning) return;
-  b.burning = { t: 0, dur: (big ? 3.4 : 2.4) + Math.random() * 1.2, facc: 0, sacc: 0 };
+  b.burning = { t: 0, dur: (big ? 11 : 8) + Math.random() * 5, facc: 0, sacc: 0 };
 }
 function updateBurns(dt) {
   const burning = [];
@@ -1659,26 +1663,39 @@ function updateBurns(dt) {
     const k = Math.min(1, bn.t / bn.dur);
     // char the facade: darken the color, pulse an orange emissive that dies out
     const mat = b.mesh.material;
-    const ck = Math.min(1, k * 1.8);   // char fast so the ruin reads as BURNT, not a white/orange slab
+    const ck = Math.min(1, k * 1.4);   // char over the (long) burn so the ruin reads as BURNT, not a white/orange slab
     mat.color.setRGB(1 - ck * 0.84, 1 - ck * 0.9, 1 - ck * 0.87);
     const fl = 0.5 + 0.5 * Math.sin(gameT * 21 + b.x * 0.7 + b.z * 1.3);
-    const e = (1 - k) * (0.14 + 0.12 * fl);   // SUBTLE warm glow only — a full-facade emissive turns the ruin into a glowing slab; the embers below carry the fire
+    const e = (1 - k) * (0.14 + 0.12 * fl);   // SUBTLE warm glow only — the embers below carry the fire
     mat.emissive.setRGB(e, e * 0.3, e * 0.04);
-    // embers + smoke rising off the ruin (rate scales with building size)
+    // burn away to ash: once the collapse has settled, the ruin sinks linearly into a low
+    // ash mound over the long burn — the building visibly burns AWAY instead of just sitting there
+    if (!b.collapsing) {
+      if (b._burnStartH === undefined) b._burnStartH = b.mesh.scale.y;   // capture post-collapse ruin height once
+      const ashH = Math.max(0.8, b.h * (b.ruinKind === 'stump' ? 0.09 : 0.045));
+      b.mesh.scale.y = b._burnStartH + (ashH - b._burnStartH) * k;
+      b.mesh.position.y = b.mesh.scale.y / 2;
+    }
+    // embers + smoke rising off the sinking ruin (spawn height tracks the burning-down mesh)
     bn.facc += dt * (15 + b.h / 3.5);
     while (bn.facc >= 1) {
       bn.facc -= 1;
-      spawnFire(b.x + (Math.random() - 0.5) * b.w, Math.random() * Math.max(2, b.h * 0.55 * (1 - k * 0.5)), b.z + (Math.random() - 0.5) * b.d, 1, 2.0, 8);
+      spawnFire(b.x + (Math.random() - 0.5) * b.w, Math.random() * Math.max(1.5, b.mesh.scale.y * 0.75), b.z + (Math.random() - 0.5) * b.d, 1, 2.0, 8);
     }
-    bn.sacc += dt * 2.2;
+    bn.sacc += dt * 3.6;
     while (bn.sacc >= 1) {
       bn.sacc -= 1;
-      spawnSmoke(b.x + (Math.random() - 0.5) * b.w, Math.max(2, b.h * 0.5), b.z + (Math.random() - 0.5) * b.d, 1, 0.9);
+      spawnSmoke(b.x + (Math.random() - 0.5) * b.w, Math.max(1.5, b.mesh.scale.y * 0.85), b.z + (Math.random() - 0.5) * b.d, 1, 0.9);
     }
-    if (k >= 1) {   // burnout: leave the charred ruin, stop the fire
+    if (k >= 1) {   // burnout: the building has burned down to a cold ash mound
       b.burning = null;
-      mat.color.setRGB(0.16, 0.14, 0.13);
+      mat.color.setRGB(0.15, 0.14, 0.135);
       mat.emissive.setRGB(0, 0, 0);
+      if (!b.collapsing) {
+        b.mesh.scale.y = Math.max(0.8, b.h * (b.ruinKind === 'stump' ? 0.09 : 0.045));
+        b.mesh.position.y = b.mesh.scale.y / 2;
+      }
+      spawnSmoke(b.x, Math.max(2, b.mesh.scale.y), b.z, 2.2, 1.1);   // last puff as the fire dies
     } else burning.push(b);
   }
   // Fire lights FOLLOW THE CAMERA: the burners closest to the view get the orange glow,
@@ -1690,7 +1707,7 @@ function updateBurns(dt) {
     const b = burning[li];
     const L = fireLights[li];
     const bk = Math.min(1, b.burning.t / b.burning.dur);
-    L.position.set(b.x, Math.max(2, b.h * 0.35), b.z);
+    L.position.set(b.x, Math.max(2, b.mesh.scale.y * 0.5), b.z);
     L.intensity = (6 + Math.sin(gameT * 27 + li * 9) * 2.5) * Math.min(1, (1 - bk) * 2);
   }
   for (; li < FIRE_LIGHTS; li++) fireLights[li].intensity = 0;
@@ -1920,12 +1937,12 @@ function destroyBuilding(b, quiet, tilt) {
   // so a destroyed city looks varied instead of the same bent block repeated.
   const roll = Math.random();
   let ruin, finalFrac, ruinSpread, lean;
-  if (roll < 0.5) {          // rubble pile — crumple flat, wide and low
-    ruin = 'rubble'; finalFrac = 0.09 + Math.random() * 0.07; ruinSpread = 1.25 + Math.random() * 0.3; lean = (Math.random() - 0.5) * 0.10;
-  } else if (roll < 0.78) {  // charred stump — partly still standing
-    ruin = 'stump'; finalFrac = 0.42 + Math.random() * 0.17; ruinSpread = 1.0; lean = (Math.random() - 0.5) * 0.16;
+  if (roll < 0.58) {         // rubble pile — crumple flat, wide and low (the common case)
+    ruin = 'rubble'; finalFrac = 0.05 + Math.random() * 0.07; ruinSpread = 1.3 + Math.random() * 0.35; lean = (Math.random() - 0.5) * 0.10;
+  } else if (roll < 0.80) {  // charred stump — a broken, leaning partial (clearly ruined, not a standing building)
+    ruin = 'stump'; finalFrac = 0.18 + Math.random() * 0.12; ruinSpread = 1.05; lean = (Math.random() - 0.5) * 0.22;
   } else {                   // toppled — falls away from the blast
-    ruin = 'topple'; finalFrac = 0.15 + Math.random() * 0.11; ruinSpread = 1.08; lean = 0;
+    ruin = 'topple'; finalFrac = 0.09 + Math.random() * 0.09; ruinSpread = 1.1; lean = 0;
   }
   b.collapsing = { t: 0, tilt: tilt || null, ruin, finalFrac, spread: ruinSpread, lean };
   b.ruinKind = ruin;
@@ -2001,6 +2018,12 @@ $('startbtn').addEventListener('pointerdown', e => { e.preventDefault(); startGa
 $('againbtn').addEventListener('pointerdown', e => { e.preventDefault(); location.reload(); });
 $('retrybtn').addEventListener('pointerdown', e => { e.preventDefault(); location.reload(); });
 $('mutebtn').addEventListener('pointerdown', e => { e.preventDefault(); initAudio(); toggleMute(); });
+$('camkeybtn').addEventListener('pointerdown', e => {
+  e.preventDefault(); initAudio();
+  keyCamMode = keyCamMode === 'wasd' ? 'arrows' : 'wasd';
+  $('camkeybtn').textContent = keyCamMode === 'wasd' ? 'WASD' : 'ARROWS';
+  showAlert(keyCamMode === 'wasd' ? '⌨️ CAMERA — WASD' : '🎮 CAMERA — ARROW KEYS', 1200);
+});
 
 // button bindings — pointerdown, the instant-response pattern
 const beambtn = $('beambtn');
@@ -2045,12 +2068,19 @@ function update(dt) {
     $('timer').classList.toggle('hurry', timeLeft <= 30);
   }
 
-  // ---- movement ----
+  // ---- movement (joystick / touch). WASD & the arrow keys now drive the CAMERA (below),
+  // flipped between the two key sets by the topbar button. ----
   let ix = joyVec.x, iy = joyVec.y;
-  if (keys.KeyW || keys.ArrowUp) iy -= 1;
-  if (keys.KeyS || keys.ArrowDown) iy += 1;
-  if (keys.KeyA || keys.ArrowLeft) ix -= 1;
-  if (keys.KeyD || keys.ArrowRight) ix += 1;
+  // ---- keyboard camera: orbit with WASD or the arrow keys, per keyCamMode (matches touch-drag directions) ----
+  if (state === 'play') {
+    const ck = keyCamMode === 'wasd'
+      ? { l: keys.KeyA, r: keys.KeyD, u: keys.KeyW, d: keys.KeyS }
+      : { l: keys.ArrowLeft, r: keys.ArrowRight, u: keys.ArrowUp, d: keys.ArrowDown };
+    if (ck.l) camYaw += dt * 1.9;
+    if (ck.r) camYaw -= dt * 1.9;
+    if (ck.u) camPitch = Math.max(0.08, camPitch - dt * 1.1);
+    if (ck.d) camPitch = Math.min(1.2, camPitch + dt * 1.1);
+  }
   const mag = Math.min(1, Math.hypot(ix, iy));
   // Movement + steering allowed during beam fire: the beam fires along the facing and
   // recomputes from the muzzle every frame, so walking/turning sweeps it across buildings.
@@ -2270,7 +2300,7 @@ function update(dt) {
     p.m.position.y += p.vy * dt;
     const s = p.s0 * (1 + k * 1.4);
     p.m.scale.set(s, s, 1);
-    p.m.material.opacity = 0.4 * (1 - k);
+    p.m.material.opacity = 0.62 * (1 - k);
   }
   for (let i = cracks.length - 1; i >= 0; i--) {
     const c = cracks[i];
@@ -2404,6 +2434,7 @@ window.G = {
   forceWeather(m) { weather.mode = m; weather.t = 0; weather.dur = 60; weather.target = m === 'blizzard' ? 1 : m === 'brisk' ? 0.7 : 0.35; weather.windTarget = (Math.random() < 0.5 ? -1 : 1) * (m === 'blizzard' ? 9 : m === 'brisk' ? 3 : 0.6); },
   setSnow(v) { snowAccum = v; },
   _beamParams() { return { tier: lastFireTier, dmg: Math.round(beamDmg), len: Math.round(beamLen), r: Math.round(beamR * 100) / 100, stripe: beamStripe.visible }; },
+  _fogFlags() { return { fire: firePool.length ? firePool[0].material.fog : null, smoke: smokePool.length ? smokePool[0].material.fog : null, fireColor: firePool.length ? firePool[0].material.color.getHexString() : null, smokeColor: smokePool.length ? smokePool[0].material.color.getHexString() : null }; },
   _weatherParams() { return { mode: weather.mode, intensity: Math.round(weather.intensity * 100) / 100, wind: Math.round(weather.wind * 10) / 10 }; },
   _snowmanParams() { return { growth: Math.round(snowGrowth * 100) / 100, visible: smParts.filter(p => p.mesh.visible).length, total: smParts.length }; },
   _footprintsActive() { return footprints.filter(f => f.life > 0).length; },
