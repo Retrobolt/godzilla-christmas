@@ -1854,9 +1854,11 @@ function updateStomp(dt) {
 // beam / tail / stomp's job).
 let roarCD = 0;
 const ROAR_CD = 4;
+let roarPoseT = 0;   // visual timer: holds the mouth-open (beam) pose while Godzilla roars
 function roarPress() {
   if (state !== 'play' || roarCD > 0) return;
   roarCD = ROAR_CD;
+  roarPoseT = 1.6;   // open the mouth for the roar — reuses the beam-fire pose
   sfxRoar(1);
   const gx = gz.position.x, gzp = gz.position.z;
   for (const c of cars) {
@@ -1913,16 +1915,29 @@ function destroyBuilding(b, quiet, tilt) {
     capMesh.setMatrixAt(b.capIndex, m);
     capMesh.instanceMatrix.needsUpdate = true;
   }
-  // collapse animation via scale over time; `tilt` topples it away from the blast
-  b.collapsing = { t: 0, tilt: tilt || null };
+  // Destruction variety: each building crumbles differently — most collapse into low
+  // burning rubble, some survive as charred stumps, a few topple away from the blast —
+  // so a destroyed city looks varied instead of the same bent block repeated.
+  const roll = Math.random();
+  let ruin, finalFrac, ruinSpread, lean;
+  if (roll < 0.5) {          // rubble pile — crumple flat, wide and low
+    ruin = 'rubble'; finalFrac = 0.09 + Math.random() * 0.07; ruinSpread = 1.25 + Math.random() * 0.3; lean = (Math.random() - 0.5) * 0.10;
+  } else if (roll < 0.78) {  // charred stump — partly still standing
+    ruin = 'stump'; finalFrac = 0.42 + Math.random() * 0.17; ruinSpread = 1.0; lean = (Math.random() - 0.5) * 0.16;
+  } else {                   // toppled — falls away from the blast
+    ruin = 'topple'; finalFrac = 0.15 + Math.random() * 0.11; ruinSpread = 1.08; lean = 0;
+  }
+  b.collapsing = { t: 0, tilt: tilt || null, ruin, finalFrac, spread: ruinSpread, lean };
+  b.ruinKind = ruin;
   spawnDebris(b.x, b.z, Math.min(14, 4 + b.h / 8), 1.4 + b.h / 40, b.h * 0.5);
   spawnRing(b.x, b.z, b.radius + 8, 0.5, 0xbfd4ff);
   shake = Math.max(shake, Math.min(0.8, b.h / 60));
   if (!quiet) sfxBoom();
-  // rubble
+  // rubble base — varied height so it reads as a debris mound, not a uniform slab
   const rub = new THREE.Mesh(boxGeo, new THREE.MeshLambertMaterial({ color: 0x2a2e36 }));
-  rub.scale.set(b.w * 1.05, 2.5, b.d * 1.05);
-  rub.position.set(b.x, 1.25, b.z);
+  const rubH = (ruin === 'rubble' ? 2.6 : 1.8) + Math.random() * 1.6;
+  rub.scale.set(b.w * 1.12, rubH, b.d * 1.12);
+  rub.position.set(b.x, rubH / 2, b.z);
   scene.add(rub);
   b.rubble = rub;
   updateHUD();
@@ -2128,8 +2143,10 @@ function update(dt) {
   head.rotation.x = Math.sin(gameT * 1.1) * 0.05 - 0.05 - Math.min(0.08, moveSpeed * 0.005) + runBlend * 0.09;   // head stays level while the body leans
   gz.position.y = stompY + Math.abs(wp) * (0.12 + moveSpeed * 0.004 + runBlend * 0.12) * swingAmp;   // bigger bounce at a run
 
-  // ---- beam firing pose: jaw drops open, head thrusts up and forward, arms brace back ----
-  const poseTarget = beamState === 'fire' ? 1 : beamState === 'charge' ? Math.min(1, chargeT / CHARGE_MAX) * 0.5 : 0;
+  // ---- roar + beam firing pose: jaw drops open, head thrusts up and forward, arms brace back.
+  // The roar reuses this same pose so Godzilla's mouth opens when he roars. ----
+  if (roarPoseT > 0) roarPoseT -= dt;
+  const poseTarget = beamState === 'fire' ? 1 : beamState === 'charge' ? Math.min(1, chargeT / CHARGE_MAX) * 0.5 : (roarPoseT > 0 ? 1 : 0);
   firePose += (poseTarget - firePose) * Math.min(1, dt * 9);
   head.position.z = 1.5 + 0.5 * firePose;
   head.rotation.x -= 0.3 * firePose;
@@ -2146,17 +2163,22 @@ function update(dt) {
   updateTail(dt);
   updateStomp(dt);
 
-  // ---- collapsing buildings: topple into a charred ruin that STAYS VISIBLE so the
-  // burn glow + embers read as a burning structure from any camera angle ----
+  // ---- collapsing buildings: crumble into VARIED ruins that STAY VISIBLE so the burn
+  // glow + embers read from any angle. Most flatten into low rubble, some stay as charred
+  // stumps, a few topple — so a destroyed city looks varied, not one repeated bent block. ----
   for (const b of buildings) {
     if (b.collapsing) {
       b.collapsing.t += dt;
       const k = Math.min(1, b.collapsing.t / 0.7);
       const e = k * k * (3 - 2 * k);                        // smoothstep
-      const hEff = b.h * (1 - e * 0.6);                     // crumble to a 40% ruin (not hidden)
+      const _ruin = b.collapsing;
+      const hEff = b.h * (1 - e * (1 - _ruin.finalFrac));   // settle to this ruin's final height
       b.mesh.scale.y = hEff;
-      if (b.collapsing.tilt) {
-        const tl = b.collapsing.tilt;
+      const _sp = 1 + (_ruin.spread - 1) * e;               // rubble spreads out into a mound
+      b.mesh.scale.x = b.w * _sp;
+      b.mesh.scale.z = b.d * _sp;
+      if (_ruin.ruin === 'topple' && _ruin.tilt) {
+        const tl = _ruin.tilt;                              // topple away from the blast
         const ang = 1.1 * e;
         b.mesh.rotation.x = tl.z * ang;
         b.mesh.rotation.z = -tl.x * ang;
@@ -2164,6 +2186,8 @@ function update(dt) {
         b.mesh.position.x = b.x + tl.x * Math.sin(ang) * b.h * 0.25;
         b.mesh.position.z = b.z + tl.z * Math.sin(ang) * b.h * 0.25;
       } else {
+        b.mesh.rotation.x = _ruin.lean * e;                 // slight random lean (rubble / stump)
+        b.mesh.rotation.z = _ruin.lean * 0.5 * e;
         b.mesh.position.y = hEff / 2;
       }
       if (k >= 1) { b.collapsing = null; }                  // ruin stays; burn embers take over
@@ -2369,9 +2393,11 @@ window.G = {
   _buildings() {
     return buildings.map(b => ({
       x: Math.round(b.x), z: Math.round(b.z), r: Math.round(b.radius * 10) / 10,
+      h: Math.round(b.h), ch: Math.round(b.mesh.scale.y * 10) / 10,
       destroyed: !!b.destroyed,
       collapsing: !!b.collapsing,
       tilted: !!(b.collapsing && b.collapsing.tilt),
+      ruin: b.ruinKind || null,
       rotX: Math.round((b.mesh.rotation.x || 0) * 100) / 100
     }));
   },
