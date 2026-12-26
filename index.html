@@ -31,8 +31,6 @@ right:calc(12px + env(safe-area-inset-right));display:flex;align-items:flex-star
 #devfill{height:100%;width:0%;background:linear-gradient(90deg,#2eb85c,#7dff9e,#ffd54a);transition:width .2s;}
 #mutebtn{pointer-events:auto;background:rgba(16,24,40,.8);border:1px solid #39445f;color:#e8f0ff;
 border-radius:10px;font-size:16px;width:42px;height:34px;line-height:1;padding:0;}
-#camkeybtn{pointer-events:auto;background:rgba(16,24,40,.8);border:1px solid #39445f;color:#e8f0ff;
-border-radius:10px;font-size:9px;font-weight:800;letter-spacing:.5px;width:58px;height:34px;line-height:1;padding:0;}
 #joybase{position:fixed;z-index:9;width:118px;height:118px;margin:-59px 0 0 -59px;border-radius:50%;
 border:2px solid rgba(160,200,255,.4);background:rgba(20,32,56,.3);display:none;pointer-events:none;}
 #joyknob{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;
@@ -123,7 +121,6 @@ text-shadow:0 0 18px rgba(255,180,60,.8),0 2px 6px #000;opacity:0;transition:opa
     <div id="devbar"><div id="devfill"></div></div>
     <div id="nextgift">🎁 NEAREST GIFT —</div>
   </div>
-  <button id="camkeybtn">WASD</button>
   <button id="mutebtn">🔊</button>
 </div>
 <div id="alertbox"></div>
@@ -147,7 +144,7 @@ text-shadow:0 0 18px rgba(255,180,60,.8),0 2px 6px #000;opacity:0;transition:opa
     <p>🌀 <b>TAIL SLAM</b> — raises the tail and brings it down in a <b>mini-quake</b>. Bigger area of effect than the stomp; everything in the shockwave topples away from the impact.</p>
     <p>💥 <b>STOMP</b> — lifts a leg and drives it down in a shockwave. 5s cooldown.</p>
     <p>🦖 <b>ROAR</b> — the iconic Godzilla roar. Shoves nearby cars and rattles the screen. 4s cooldown.</p>
-    <p class="kbd">⌨ Keyboard: WASD/arrows move · hold Space = breath · E = tail · F = stomp · R = roar</p>
+    <p class="kbd">⌨ Keyboard: arrows move · WASD camera · hold Space = breath · E = tail · F = stomp · R = roar</p>
   </div>
 </div>
 
@@ -1389,7 +1386,6 @@ let joyId = null, joyOrigin = { x: 0, y: 0 };
 let camId = null, camLast = { x: 0, y: 0 };
 let camYaw = Math.PI * 0.75, camPitch = 0.42, camDist = 34;
 const keys = {};
-let keyCamMode = 'wasd';   // which key set orbits the camera: 'wasd' or 'arrows' (topbar button flips it)
 
 function setKnob(dx, dy) {
   const k = $('joyknob');
@@ -2024,12 +2020,6 @@ $('startbtn').addEventListener('pointerdown', e => { e.preventDefault(); startGa
 $('againbtn').addEventListener('pointerdown', e => { e.preventDefault(); location.reload(); });
 $('retrybtn').addEventListener('pointerdown', e => { e.preventDefault(); location.reload(); });
 $('mutebtn').addEventListener('pointerdown', e => { e.preventDefault(); initAudio(); toggleMute(); });
-$('camkeybtn').addEventListener('pointerdown', e => {
-  e.preventDefault(); initAudio();
-  keyCamMode = keyCamMode === 'wasd' ? 'arrows' : 'wasd';
-  $('camkeybtn').textContent = keyCamMode === 'wasd' ? 'WASD' : 'ARROWS';
-  showAlert(keyCamMode === 'wasd' ? '⌨️ CAMERA — WASD' : '🎮 CAMERA — ARROW KEYS', 1200);
-});
 
 // button bindings — pointerdown, the instant-response pattern
 const beambtn = $('beambtn');
@@ -2074,18 +2064,19 @@ function update(dt) {
     $('timer').classList.toggle('hurry', timeLeft <= 30);
   }
 
-  // ---- movement (joystick / touch). WASD & the arrow keys now drive the CAMERA (below),
-  // flipped between the two key sets by the topbar button. ----
+  // ---- movement: joystick/touch, plus the ARROW keys — camera-relative, same as the stick
+  // (up = away from camera, left/right = screen left/right). WASD orbits the CAMERA (below). ----
   let ix = joyVec.x, iy = joyVec.y;
-  // ---- keyboard camera: orbit with WASD or the arrow keys, per keyCamMode (matches touch-drag
-  // directions). Not gated on 'play', so it also responds on the start screen / end overlays. ----
-  const ck = keyCamMode === 'wasd'
-    ? { l: keys.KeyA, r: keys.KeyD, u: keys.KeyW, d: keys.KeyS }
-    : { l: keys.ArrowLeft, r: keys.ArrowRight, u: keys.ArrowUp, d: keys.ArrowDown };
-  if (ck.l) camYaw += dt * 1.9;
-  if (ck.r) camYaw -= dt * 1.9;
-  if (ck.u) camPitch = Math.max(0.08, camPitch - dt * 1.1);
-  if (ck.d) camPitch = Math.min(1.2, camPitch + dt * 1.1);
+  if (keys.ArrowUp)    iy -= 1;   // forward (away from camera)
+  if (keys.ArrowDown)  iy += 1;   // back (toward camera)
+  if (keys.ArrowLeft)  ix -= 1;   // screen left
+  if (keys.ArrowRight) ix += 1;   // screen right
+  // ---- keyboard camera: orbit with WASD (matches touch-drag directions). Not gated on 'play',
+  // so it also responds on the start screen / end overlays. ----
+  if (keys.KeyA) camYaw += dt * 1.9;
+  if (keys.KeyD) camYaw -= dt * 1.9;
+  if (keys.KeyW) camPitch = Math.max(0.08, camPitch - dt * 1.1);
+  if (keys.KeyS) camPitch = Math.min(1.2, camPitch + dt * 1.1);
   const mag = Math.min(1, Math.hypot(ix, iy));
   // Movement + steering allowed during beam fire: the beam fires along the facing and
   // recomputes from the muzzle every frame, so walking/turning sweeps it across buildings.
