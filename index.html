@@ -51,6 +51,9 @@ padding:0;font-family:inherit;color:#fff;}
 background:radial-gradient(circle at 35% 30%,#ffcf7d,#b25a12 72%);border-color:#ffd9a0;box-shadow:0 0 14px rgba(255,150,50,.4);}
 #stompbtn{right:calc(220px + env(safe-area-inset-right));bottom:calc(34px + env(safe-area-inset-bottom));
 background:radial-gradient(circle at 35% 30%,#ffe27d,#a87b12 72%);border-color:#fff0b0;box-shadow:0 0 14px rgba(255,210,80,.4);}
+#roarbtn{right:calc(220px + env(safe-area-inset-right));bottom:calc(112px + env(safe-area-inset-bottom));
+background:radial-gradient(circle at 35% 30%,#ff9a6a,#c22a12 72%);border-color:#ffc4a0;box-shadow:0 0 16px rgba(255,90,40,.5);}
+#roarbtn:active{transform:scale(.94);}
 @keyframes pulse{from{transform:scale(1)}to{transform:scale(1.07)}}
 .overlay{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;
 justify-content:center;text-align:center;color:#e8f0ff;background:rgba(5,9,18,.86);
@@ -124,6 +127,7 @@ text-shadow:0 0 18px rgba(255,180,60,.8),0 2px 6px #000;opacity:0;transition:opa
 <button id="beambtn">HOLD:<br>ATOMIC<br>BREATH</button>
 <button id="tailbtn" class="abtn">TAIL<br>WHIP</button>
 <button id="stompbtn" class="abtn">STOMP</button>
+<button id="roarbtn" class="abtn">ROAR</button>
 
 <div class="overlay" id="startov">
   <div class="title3d">
@@ -136,10 +140,11 @@ text-shadow:0 0 18px rgba(255,180,60,.8),0 2px 6px #000;opacity:0;transition:opa
     <p>🎄 Christmas Eve, 1989. The city's <b>12 gifts</b> are scattered across downtown — and the only one big enough to recover them all is <b>you</b>. Santa hat on, snow falling, rampage responsibly-ish.</p>
     <p>🎁 <b>Collect every gift</b> (walk into the glowing ones — follow the light beams). Collect all 12 to win. Buildings and cars are just for score.</p>
     <p>🕹 <b>Move:</b> drag anywhere on the LEFT half of the screen (floating joystick). <b>Camera:</b> drag the RIGHT half. <b>Actions</b> fire in the direction Godzilla faces.</p>
-    <p>☢️ <b>ATOMIC BREATH</b> — hold to charge, release to fire (auto-fires at full charge). Levels buildings along the beam.</p>
-    <p>🌀 <b>TAIL WHIP</b> — 360° sweep, free, smashes everything within reach.</p>
-    <p>💥 <b>STOMP</b> — jump-slam shockwave. 5s cooldown.</p>
-    <p class="kbd">⌨ Keyboard: WASD/arrows move · hold Space = breath · E = tail · F = stomp</p>
+    <p>☢️ <b>ATOMIC BREATH</b> — hold to charge, release to fire (auto-fires at full charge). The beam <b>instantly crumbles</b> every building it touches and <b>sets them ablaze</b>. Full charge carves a wider, hotter path of fire and rips up more of the block.</p>
+    <p>🌀 <b>TAIL SLAM</b> — raises the tail and brings it down in a <b>mini-quake</b>. Bigger area of effect than the stomp; everything in the shockwave topples away from the impact.</p>
+    <p>💥 <b>STOMP</b> — lifts a leg and drives it down in a shockwave. 5s cooldown.</p>
+    <p>🦖 <b>ROAR</b> — the iconic Godzilla roar. Shoves nearby cars and rattles the screen. 4s cooldown.</p>
+    <p class="kbd">⌨ Keyboard: WASD/arrows move · hold Space = breath · E = tail · F = stomp · R = roar</p>
   </div>
 </div>
 
@@ -883,6 +888,103 @@ function spawnRing(x, z, R, dur, color, y) {
   scene.add(m);
   rings.push({ m, t: 0, dur, R });
 }
+
+// ============================== FIRE / SMOKE / QUAKE CRACKS ==============================
+// Burning buildings: additive ember sprites rise and fade, gray smoke drifts up and
+// expands, and quake impacts leave dark crack decals radiating across the snow.
+// Everything is pooled — zero per-frame allocations.
+function radialTex(inner, outer) {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const gr = g.createRadialGradient(32, 32, 2, 32, 32, 30);
+  gr.addColorStop(0, inner); gr.addColorStop(1, outer);
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace;
+  return tx;
+}
+const emberTex = radialTex('rgba(255,255,255,1)', 'rgba(255,255,255,0)');
+// Flame-shaped sprite texture: bright at the bottom-center, fading toward the top.
+// Round radial blobs blur into a glow cloud; this gives each ember a vertical flame read.
+function makeFlameTex() {
+  const c = document.createElement('canvas'); c.width = 64; c.height = 64;
+  const g = c.getContext('2d');
+  const gr = g.createRadialGradient(32, 50, 2, 32, 50, 46);
+  gr.addColorStop(0, 'rgba(255,255,255,1)');
+  gr.addColorStop(0.35, 'rgba(255,255,255,0.85)');
+  gr.addColorStop(0.7, 'rgba(255,255,255,0.4)');
+  gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace;
+  return tx;
+}
+const flameTex = makeFlameTex();
+
+const FIRE_N = 360;
+const firePool = [], fireParts = [];
+for (let i = 0; i < FIRE_N; i++) {
+  const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: flameTex, color: 0xff8822, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
+  m.visible = false; scene.add(m); firePool.push(m);
+}
+let fireCursor = 0;
+const FIRE_COLS = [0xffaa33, 0xff6622, 0xffdd55, 0xff4411];
+function spawnFire(x, y, z, count, spread, rise) {
+  spread = spread || 1;
+  for (let i = 0; i < count; i++) {
+    const m = firePool[fireCursor]; fireCursor = (fireCursor + 1) % FIRE_N;
+    m.visible = true;
+    m.material.color.setHex(FIRE_COLS[(Math.random() * FIRE_COLS.length) | 0]);
+    const s = (2.6 + Math.random() * 4.4) * spread;
+    m.scale.set(s * 0.7, s * 1.5, 1);
+    m.position.set(x + (Math.random() - 0.5) * 5 * spread, y + Math.random() * 2.5, z + (Math.random() - 0.5) * 5 * spread);
+    fireParts.push({ m, vy: (rise || 4.5) + Math.random() * 4, t: 0, life: 0.5 + Math.random() * 0.8, s0: s });
+  }
+}
+
+const SMOKE_N = 160;
+const smokePool = [], smokeParts = [];
+for (let i = 0; i < SMOKE_N; i++) {
+  const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: emberTex, color: 0x565b66, transparent: true, opacity: 0, depthWrite: false }));
+  m.visible = false; scene.add(m); smokePool.push(m);
+}
+let smokeCursor = 0;
+function spawnSmoke(x, y, z, count, spread) {
+  spread = spread || 1;
+  for (let i = 0; i < count; i++) {
+    const m = smokePool[smokeCursor]; smokeCursor = (smokeCursor + 1) % SMOKE_N;
+    m.visible = true;
+    const s = (2 + Math.random() * 3) * spread;
+    m.scale.set(s, s, 1);
+    m.position.set(x + (Math.random() - 0.5) * 4 * spread, y + Math.random() * 2, z + (Math.random() - 0.5) * 4 * spread);
+    smokeParts.push({ m, vy: 2.5 + Math.random() * 2.5, t: 0, life: 1.5 + Math.random() * 1.3, s0: s });
+  }
+}
+
+// fixed-count fire lights: intensity 0 when idle so the light count never changes
+// (adding/removing lights would recompile every material in the scene)
+const FIRE_LIGHTS = 6;
+const fireLights = [];
+for (let i = 0; i < FIRE_LIGHTS; i++) {
+  const L = new THREE.PointLight(0xff7722, 0, 75, 1.4);
+  scene.add(L); fireLights.push(L);
+}
+
+// quake crack decals — thin dark strips radiating from an impact, fading over ~2.5s
+const crackGeo = new THREE.PlaneGeometry(1, 1);
+crackGeo.rotateX(-Math.PI / 2);   // lay flat: length along x, width along z
+const cracks = [];
+function spawnCracks(x, z, R, n) {
+  while (cracks.length > 60) { const c = cracks.shift(); scene.remove(c.m); c.m.material.dispose(); }
+  for (let i = 0; i < (n || 8); i++) {
+    const a = Math.random() * Math.PI * 2;
+    const len = R * (0.45 + Math.random() * 0.55);
+    const m = new THREE.Mesh(crackGeo, new THREE.MeshBasicMaterial({ color: 0x12141a, transparent: true, opacity: 0.85, depthWrite: false }));
+    m.scale.set(len, 1, 0.6 + Math.random() * 0.9);
+    m.rotation.y = -a;
+    m.position.set(x + Math.cos(a) * len / 2, 0.07, z + Math.sin(a) * len / 2);
+    scene.add(m);
+    cracks.push({ m, t: 0, dur: 2.2 + Math.random() });
+  }
+}
 // fireworks (win sequence)
 const FW_N = 5, FW_P = 70;
 const fireworks = [];
@@ -949,17 +1051,68 @@ function env(g, t, a, peak, dec) {
   g.gain.exponentialRampToValueAtTime(Math.max(peak, 0.0001), t + a);
   g.gain.exponentialRampToValueAtTime(0.0001, t + a + dec);
 }
-function sfxRoar() {
+// The iconic Godzilla roar, fully synthesized: a deep detuned-saw body whose pitch
+// rises then crashes down, a ~30 Hz amplitude-modulated "rasp" layer, a bandpassed
+// mid growl, a sub thump and a noise bite — all pushed through a soft-clip waveshaper
+// for harmonic grit. vol scales it (start-screen roar is softer so it sits under the fanfare).
+function sfxRoar(vol) {
   if (!AC || muted) return;
-  const t = AC.currentTime;
-  const o = AC.createOscillator(); o.type = 'sawtooth';
-  o.frequency.setValueAtTime(70, t); o.frequency.exponentialRampToValueAtTime(38, t + 1.1);
-  const o2 = AC.createOscillator(); o2.type = 'square';
-  o2.frequency.setValueAtTime(52, t); o2.frequency.exponentialRampToValueAtTime(30, t + 1.1);
-  const g = AC.createGain(); env(g, t, 0.06, 0.5, 1.15);
-  const f = AC.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 420;
-  o.connect(f); o2.connect(f); f.connect(g); g.connect(master);
-  o.start(t); o2.start(t); o.stop(t + 1.3); o2.stop(t + 1.3);
+  vol = vol === undefined ? 1 : vol;
+  const t = AC.currentTime, dur = 1.75, stopAt = t + dur + 0.1;
+  const out = AC.createGain(); out.gain.value = 0.85 * vol;
+  const shaper = AC.createWaveShaper();
+  const curve = new Float32Array(257);
+  for (let i = 0; i < 257; i++) { const x = i / 128 - 1; curve[i] = Math.tanh(x * 2.4); }
+  shaper.curve = curve;
+  const lp = AC.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1100; lp.Q.value = 0.6;
+  out.connect(shaper); shaper.connect(lp); lp.connect(master);
+  // growl bus: ~24-33 Hz tremolo gives the raspy vocal-cord flutter
+  const am = AC.createGain(); am.gain.value = 1;
+  const lfo = AC.createOscillator(); lfo.type = 'sine';
+  lfo.frequency.setValueAtTime(24, t);
+  lfo.frequency.linearRampToValueAtTime(33, t + dur * 0.6);
+  lfo.frequency.linearRampToValueAtTime(20, t + dur);
+  const lfoAmt = AC.createGain(); lfoAmt.gain.value = 0.5;
+  lfo.connect(lfoAmt); lfoAmt.connect(am.gain);
+  am.connect(out); lfo.start(t); lfo.stop(stopAt);
+  // master envelope: quick attack, long sustain, slow release
+  const envG = AC.createGain();
+  envG.gain.setValueAtTime(0.0001, t);
+  envG.gain.exponentialRampToValueAtTime(0.9, t + 0.1);
+  envG.gain.setValueAtTime(0.9, t + dur - 0.5);
+  envG.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  envG.connect(am);
+  // pitch contour helper: rise, then crash down (the "gi-goo-RAH" shape)
+  const contour = (o, f0, f1, f2) => {
+    o.frequency.setValueAtTime(f0, t);
+    o.frequency.exponentialRampToValueAtTime(f1, t + dur * 0.32);
+    o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+  };
+  const layer = (type, f0, f1, f2, gain, dest) => {
+    const o = AC.createOscillator(); o.type = type; contour(o, f0, f1, f2);
+    const g = AC.createGain(); g.gain.value = gain;
+    o.connect(g); g.connect(dest || envG);
+    o.start(t); o.stop(stopAt);
+  };
+  layer('sawtooth', 55, 84, 38, 0.5);        // body
+  layer('sawtooth', 58.5, 90, 41, 0.4);      // detuned twin — thickens the roar
+  layer('sine', 40, 52, 27, 0.55);           // sub thump you feel in the chest
+  // mid growl through a bandpass — the reedy, almost metallic edge
+  const oB = AC.createOscillator(); oB.type = 'square'; contour(oB, 118, 172, 82);
+  const bp = AC.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 340; bp.Q.value = 1.1;
+  const gB = AC.createGain(); gB.gain.value = 0.3;
+  oB.connect(bp); bp.connect(gB); gB.connect(envG);
+  oB.start(t); oB.stop(stopAt);
+  // noise bite: filtered white noise sweeping down — the breath/rasp on top
+  const nlen = Math.floor(AC.sampleRate * dur);
+  const nbuf = AC.createBuffer(1, nlen, AC.sampleRate), nd = nbuf.getChannelData(0);
+  for (let i = 0; i < nlen; i++) nd[i] = Math.random() * 2 - 1;
+  const ns = AC.createBufferSource(); ns.buffer = nbuf;
+  const nf = AC.createBiquadFilter(); nf.type = 'bandpass'; nf.Q.value = 1.4;
+  nf.frequency.setValueAtTime(900, t); nf.frequency.exponentialRampToValueAtTime(300, t + dur);
+  const ng = AC.createGain(); ng.gain.value = 0.16;
+  ns.connect(nf); nf.connect(ng); ng.connect(envG);
+  ns.start(t); ns.stop(stopAt);
 }
 function sfxBoom() {
   if (!AC || muted) return;
@@ -1287,6 +1440,7 @@ const BEAM = { len: 210, dmg: 58, r: 1.1 };
 // Full-charge Christmas beam: red/green candy-cane blast, much stronger than the regular one.
 const XMAS = { len: 265, dmg: 235, r: 2.6, dur: 2.2 };
 let beamState = 'idle', chargeT = 0, fireT = 0, cdT = 0, chargeHeld = false, lastFireTier = 'none';
+let beamKillSndT = 0;
 const CHARGE_MAX = 1.2;
 let beamDmg = BEAM.dmg, beamLen = BEAM.len, beamR = BEAM.r;
 const beamGroup = new THREE.Group();
@@ -1444,8 +1598,11 @@ function updateBeam(dt) {
 function updateBeamDamage(dt) {
   muzzle.getWorldPosition(_v1);
   _dir.set(Math.sin(gz.rotation.y), 0, Math.cos(gz.rotation.y));
-  // buildings: nearest hit only
-  let best = null, bestT = 1e9;
+  const xmas = lastFireTier === 'xmas';
+  // buildings: EVERY building the beam touches crumbles instantly and catches fire.
+  // The charged (held) beam carves a much wider path — it rips up whole blocks.
+  const hitR = beamR * (xmas ? 3.6 : 2.1);
+  let killed = 0;
   for (const b of buildings) {
     if (b.destroyed) continue;
     const rx = b.x - _v1.x, rz = b.z - _v1.z;
@@ -1453,13 +1610,19 @@ function updateBeamDamage(dt) {
     if (proj < 0 || proj > beamLen) continue;
     const px = _v1.x + _dir.x * proj, pz = _v1.z + _dir.z * proj;
     const d = Math.hypot(b.x - px, b.z - pz);
-    if (d < b.radius + beamR && proj < bestT) { bestT = proj; best = b; }
+    if (d < b.radius + hitR) {
+      destroyBuilding(b, true, { x: (b.x - px) / (d || 1), z: (b.z - pz) / (d || 1) });   // knock away from the beam line
+      startBurn(b, xmas);
+      const iy = Math.min(b.h, 9);
+      spawnFire(px, iy, pz, xmas ? 13 : 8, 1.3, 6);
+      spawnSmoke(px, iy + 2, pz, xmas ? 3 : 2, 1);
+      if (xmas) { spawnRing(px, pz, 11, 0.4, 0xff8844); shake = Math.max(shake, 0.45); }
+      killed++;
+    }
   }
-  if (best) {
-    best.hp = (best.hp === undefined ? best.h * 3.2 : best.hp) - beamDmg * dt * 2.2;
-    if (Math.random() < dt * 8) spawnDebris(best.x + (Math.random() - 0.5) * best.w, best.z + (Math.random() - 0.5) * best.d, 1, 1.2, best.h * 0.6);
-    if (best.hp <= 0) destroyBuilding(best);
-  }
+  // one throttled collapse whoosh per beat — mass destruction shouldn't cacophony
+  beamKillSndT -= dt;
+  if (killed > 0 && beamKillSndT <= 0) { beamKillSndT = 0.22; sfxWhoosh(); }
   // cars
   for (const c of cars) {
     if (c.userData.dead) continue;
@@ -1480,9 +1643,64 @@ function updateBeamDamage(dt) {
   }
 }
 
-// --- tail smash: raise the tail high, then slam it into the snow — the shockwave
-// topples buildings. The BODY keeps its heading, so the player can keep moving.
-const TAIL_R = 26;
+// --- burning: beam-killed buildings char black, glow orange, and pour fire + smoke
+// into the snow for a few seconds. Each building owns its material, so the charring
+// is per-building; the flickering lights come from a fixed pool (part2).
+function startBurn(b, big) {
+  if (b.burning) return;
+  b.burning = { t: 0, dur: (big ? 3.4 : 2.4) + Math.random() * 1.2, facc: 0, sacc: 0 };
+}
+function updateBurns(dt) {
+  const burning = [];
+  for (const b of buildings) {
+    if (!b.burning) continue;
+    const bn = b.burning;
+    bn.t += dt;
+    const k = Math.min(1, bn.t / bn.dur);
+    // char the facade: darken the color, pulse an orange emissive that dies out
+    const mat = b.mesh.material;
+    const ck = Math.min(1, k * 1.8);   // char fast so the ruin reads as BURNT, not a white/orange slab
+    mat.color.setRGB(1 - ck * 0.84, 1 - ck * 0.9, 1 - ck * 0.87);
+    const fl = 0.5 + 0.5 * Math.sin(gameT * 21 + b.x * 0.7 + b.z * 1.3);
+    const e = (1 - k) * (0.14 + 0.12 * fl);   // SUBTLE warm glow only — a full-facade emissive turns the ruin into a glowing slab; the embers below carry the fire
+    mat.emissive.setRGB(e, e * 0.3, e * 0.04);
+    // embers + smoke rising off the ruin (rate scales with building size)
+    bn.facc += dt * (15 + b.h / 3.5);
+    while (bn.facc >= 1) {
+      bn.facc -= 1;
+      spawnFire(b.x + (Math.random() - 0.5) * b.w, Math.random() * Math.max(2, b.h * 0.55 * (1 - k * 0.5)), b.z + (Math.random() - 0.5) * b.d, 1, 2.0, 8);
+    }
+    bn.sacc += dt * 2.2;
+    while (bn.sacc >= 1) {
+      bn.sacc -= 1;
+      spawnSmoke(b.x + (Math.random() - 0.5) * b.w, Math.max(2, b.h * 0.5), b.z + (Math.random() - 0.5) * b.d, 1, 0.9);
+    }
+    if (k >= 1) {   // burnout: leave the charred ruin, stop the fire
+      b.burning = null;
+      mat.color.setRGB(0.16, 0.14, 0.13);
+      mat.emissive.setRGB(0, 0, 0);
+    } else burning.push(b);
+  }
+  // Fire lights FOLLOW THE CAMERA: the burners closest to the view get the orange glow,
+  // so the fire always reads where the player is looking (not arbitrary array order).
+  burning.sort((p, q) => ((p.x - camera.position.x) ** 2 + (p.z - camera.position.z) ** 2)
+                       - ((q.x - camera.position.x) ** 2 + (q.z - camera.position.z) ** 2));
+  let li = 0;
+  for (; li < Math.min(FIRE_LIGHTS, burning.length); li++) {
+    const b = burning[li];
+    const L = fireLights[li];
+    const bk = Math.min(1, b.burning.t / b.burning.dur);
+    L.position.set(b.x, Math.max(2, b.h * 0.35), b.z);
+    L.intensity = (6 + Math.sin(gameT * 27 + li * 9) * 2.5) * Math.min(1, (1 - bk) * 2);
+  }
+  for (; li < FIRE_LIGHTS; li++) fireLights[li].intensity = 0;
+}
+
+// --- tail smash: raise the tail high, then slam it into the snow — a MINI-EARTHQUAKE.
+// This is the biggest area-of-effect attack in the game (TAIL_R > STOMP_R): the shockwave
+// cracks the snow, topples buildings away from the impact, and flattens every car in reach.
+// The BODY keeps its heading, so the player can keep moving.
+const TAIL_R = 36;
 let tailState = 'idle', tailT = 0, tailHitDone = false;
 const TAIL_RAISE = 0.2, TAIL_SLAM = 0.13, TAIL_RECOVER = 0.42;
 function tailPress() {
@@ -1521,10 +1739,12 @@ function tailImpact() {
   }
   n += collectInRadius(ix, iz, TAIL_R * 0.7);
   spawnRing(ix, iz, TAIL_R, 0.45, 0xffcf7d);
-  spawnRing(ix, iz, TAIL_R * 0.55, 0.3, 0xffffff);
-  spawnDebris(ix, iz, 18, 1.5, 1);
-  shake = Math.max(shake, 0.7);
-  sfxBoom();
+  spawnRing(ix, iz, TAIL_R * 0.7, 0.38, 0xff9a4a);
+  spawnRing(ix, iz, TAIL_R * 0.4, 0.3, 0xffffff);
+  spawnCracks(ix, iz, TAIL_R * 0.95, 11);          // quake cracks radiating across the snow
+  spawnDebris(ix, iz, 30, 1.6, 1);
+  shake = Math.max(shake, 1.15);
+  sfxBoom(); sfxThud();
   if (n > 0) updateHUD();
 }
 function updateTail(dt) {
@@ -1567,53 +1787,85 @@ function updateTail(dt) {
   }
 }
 
-// --- stomp ---
-const STOMP_R = 40;
-let stompState = 'idle', stompT = 0, stompY = 0, stompCD = 0;
+// --- stomp: lift a leg high, then drive it down — NO jumping. The shockwave is a
+// mini-quake, but deliberately SMALLER than the tail slam (STOMP_R < TAIL_R): the tail
+// is the bigger earthquake, the stomp the precise heavy hitter.
+const STOMP_R = 24;
+let stompState = 'idle', stompT = 0, stompY = 0, stompCD = 0, stompLegRot = 0, stompLegSide = 1;
+const STOMP_WINDUP = 0.22, STOMP_SLAM = 0.09, STOMP_RECOVER = 0.3;
 function stompPress() {
   if (state !== 'play' || stompState !== 'idle' || stompCD > 0 || beamState !== 'idle' || tailState !== 'idle') return;
-  stompState = 'crouch'; stompT = 0; stompY = 0;   // coil down before the leap
+  stompState = 'windup'; stompT = 0; stompY = 0; stompLegRot = 0;
+  stompLegSide = -stompLegSide;   // alternate legs each stomp
+  sfxWhoosh();
+}
+function stompImpact() {
+  const gx = gz.position.x, gzp = gz.position.z;
+  let n = collectInRadius(gx, gzp, STOMP_R);
+  for (const b of buildings) {
+    if (b.destroyed) continue;
+    const dx = b.x - gx, dz = b.z - gzp;
+    if (Math.hypot(dx, dz) < STOMP_R + b.radius) {
+      const d = Math.hypot(dx, dz) || 1;
+      destroyBuilding(b, false, { x: dx / d, z: dz / d });   // topple away from the impact
+      n++;
+    }
+  }
+  for (const c of cars) {
+    if (!c.userData.dead && Math.hypot(c.position.x - gx, c.position.z - gzp) < STOMP_R + 3) flattenCar(c);
+  }
+  spawnRing(gx, gzp, STOMP_R, 0.5, 0xffe27d);
+  spawnRing(gx, gzp, STOMP_R * 0.6, 0.35, 0xffffff);
+  spawnCracks(gx, gzp, STOMP_R * 0.8, 6);
+  spawnDebris(gx, gzp, 20, 1.5, 1);
+  shake = Math.max(shake, 0.85);
+  sfxBoom(); sfxThud();
+  if (n > 0) updateHUD();
 }
 function updateStomp(dt) {
   if (stompCD > 0) stompCD -= dt;
-  if (stompState === 'crouch') {
+  if (stompState === 'windup') {
+    // raise the stomp leg high (foot swings up and back), coil the body down
     stompT += dt;
-    stompY = -Math.min(1.1, stompT * 8);           // squash low, winding up
-    if (stompT >= 0.14) { stompState = 'up'; stompT = 0; }
-  } else if (stompState === 'up') {
-    stompT += dt; stompY = Math.min(14, stompY + dt * 46);   // leap
-    if (stompY >= 14) { stompState = 'down'; }
-  } else if (stompState === 'down') {
-    stompY -= dt * 62;                                       // slam down
-    if (stompY <= 0) {
-      stompY = 0; stompState = 'land'; stompT = 0; stompCD = 5;
-      // impact!
-      let n = collectInRadius(gz.position.x, gz.position.z, STOMP_R);
-      for (const b of buildings) {
-        if (b.destroyed) continue;
-        const dx = b.x - gz.position.x, dz = b.z - gz.position.z;
-        if (Math.hypot(dx, dz) < STOMP_R + b.radius) {
-          const d = Math.hypot(dx, dz) || 1;
-          destroyBuilding(b, false, { x: dx / d, z: dz / d });   // topple away from the impact
-          n++;
-        }
-      }
-      for (const c of cars) {
-        if (!c.userData.dead && Math.hypot(c.position.x - gz.position.x, c.position.z - gz.position.z) < STOMP_R + 3) flattenCar(c);
-      }
-      spawnRing(gz.position.x, gz.position.z, STOMP_R, 0.5, 0xffe27d);
-      spawnRing(gz.position.x, gz.position.z, STOMP_R * 0.6, 0.35, 0xffffff);
-      spawnDebris(gz.position.x, gz.position.z, 26, 1.6, 1);
-      shake = 1;
-      sfxBoom(); sfxThud();
-      if (n > 0) updateHUD();
-    }
-  } else if (stompState === 'land') {
-    // landing squash before standing back up
+    const k = Math.min(1, stompT / STOMP_WINDUP);
+    stompLegRot = 1.6 * (k * k * (3 - 2 * k));
+    stompY = -0.45 * k;
+    if (stompT >= STOMP_WINDUP) { stompState = 'slam'; stompT = 0; }
+  } else if (stompState === 'slam') {
+    // fast accelerating drive down into the snow
     stompT += dt;
-    stompY = -Math.min(0.9, stompT * 10) * Math.max(0, 1 - stompT / 0.16);
-    if (stompT >= 0.16) { stompState = 'idle'; stompY = 0; }
+    const k = Math.min(1, stompT / STOMP_SLAM);
+    stompLegRot = 1.6 - 1.9 * k * k;
+    stompY = -0.45 - 0.55 * k;
+    if (stompT >= STOMP_SLAM) { stompState = 'recover'; stompT = 0; stompCD = 5; stompImpact(); }
+  } else if (stompState === 'recover') {
+    // leg eases back to neutral, body rises
+    stompT += dt;
+    const k = Math.min(1, stompT / STOMP_RECOVER);
+    const e = k * k * (3 - 2 * k);
+    stompLegRot = -0.3 * (1 - e);
+    stompY = -1.0 * (1 - e);
+    if (stompT >= STOMP_RECOVER) { stompState = 'idle'; stompY = 0; stompLegRot = 0; }
   }
+}
+
+// --- roar: the iconic roar on demand. Shoves nearby cars, rattles the screen.
+// Purely a "feel powerful" button — it does NOT damage buildings (that's the
+// beam / tail / stomp's job).
+let roarCD = 0;
+const ROAR_CD = 4;
+function roarPress() {
+  if (state !== 'play' || roarCD > 0) return;
+  roarCD = ROAR_CD;
+  sfxRoar(1);
+  const gx = gz.position.x, gzp = gz.position.z;
+  for (const c of cars) {
+    if (!c.userData.dead && Math.hypot(c.position.x - gx, c.position.z - gzp) < 20) flattenCar(c);
+  }
+  spawnRing(gx, gzp, 20, 0.5, 0xff9a4a);
+  spawnRing(gx, gzp, 12, 0.35, 0xffffff);
+  shake = Math.max(shake, 0.55);
+  showAlert('🦖 GODZILLA ROARS!', 900);
 }
 
 // --- shared helpers ---
@@ -1684,8 +1936,9 @@ function startGame() {
   $('beambtn').style.display = 'block';
   $('tailbtn').style.display = 'block';
   $('stompbtn').style.display = 'block';
+  $('roarbtn').style.display = 'block';
   initAudio();
-  sfxRoar();
+  sfxRoar(0.75);
   if (AC) { playFanfare(AC.currentTime + 0.2); startMusic(AC.currentTime + 1.8); }
   timeLeft = GAME_LEN;
   hurryShown = false;
@@ -1701,6 +1954,7 @@ function winGame() {
   $('beambtn').style.display = 'none';
   $('tailbtn').style.display = 'none';
   $('stompbtn').style.display = 'none';
+  $('roarbtn').style.display = 'none';
   hideJoy();
   score += Math.round(Math.max(0, timeLeft)) * 10;
   updateHUD();
@@ -1721,6 +1975,7 @@ function loseGame() {
   $('beambtn').style.display = 'none';
   $('tailbtn').style.display = 'none';
   $('stompbtn').style.display = 'none';
+  $('roarbtn').style.display = 'none';
   hideJoy();
   sfxRoar();
   $('losestats').innerHTML =
@@ -1739,6 +1994,7 @@ beambtn.addEventListener('pointerup', e => { e.preventDefault(); beamRelease(); 
 beambtn.addEventListener('pointercancel', e => { chargeHeld = false; if (beamState === 'charge') { beamState = 'idle'; $('beambtn').classList.remove('charge'); } });
 $('tailbtn').addEventListener('pointerdown', e => { e.preventDefault(); initAudio(); tailPress(); });
 $('stompbtn').addEventListener('pointerdown', e => { e.preventDefault(); initAudio(); stompPress(); });
+$('roarbtn').addEventListener('pointerdown', e => { e.preventDefault(); initAudio(); roarPress(); });
 
 // ============================== GUIDE ARROW ==============================
 const arrowGeo = new THREE.ConeGeometry(0.55, 1.7, 6);
@@ -1822,6 +2078,8 @@ function update(dt) {
   else { if (keys._spaceLatched) { keys._spaceLatched = false; beamRelease(); } }
   if (keys.KeyE) { keys._eLatched = true; tailPress(); }
   if (keys.KeyF) { keys._fLatched = true; stompPress(); }
+  if (keys.KeyR) { if (!keys._rLatched) { keys._rLatched = true; roarPress(); } }
+  else { keys._rLatched = false; }
 
   // clamp to city bounds
   const B = HALF - 8;
@@ -1853,6 +2111,14 @@ function update(dt) {
   const legSwing = 0.55 + runBlend * 0.45;          // longer strides at a run
   legL.rotation.x = wp * legSwing * swingAmp;
   legR.rotation.x = -wp * legSwing * swingAmp;
+  if (stompState !== 'idle') {
+    // stomp overrides the walk cycle: the lifted leg slams, the planted leg braces,
+    // and the torso leans into the strike
+    if (stompLegSide > 0) legR.rotation.x = stompLegRot;
+    else legL.rotation.x = stompLegRot;
+    (stompLegSide > 0 ? legL : legR).rotation.x *= 0.25;
+    torso.rotation.x += 0.14;
+  }
   const armSwing = 0.22 + moveSpeed * 0.012 + runBlend * 0.3;
   armL.rotation.x = -wp * armSwing;
   armR.rotation.x = wp * armSwing;
@@ -1880,13 +2146,14 @@ function update(dt) {
   updateTail(dt);
   updateStomp(dt);
 
-  // ---- collapsing buildings: sink, and topple away from the blast if tilted ----
+  // ---- collapsing buildings: topple into a charred ruin that STAYS VISIBLE so the
+  // burn glow + embers read as a burning structure from any camera angle ----
   for (const b of buildings) {
     if (b.collapsing) {
       b.collapsing.t += dt;
       const k = Math.min(1, b.collapsing.t / 0.7);
       const e = k * k * (3 - 2 * k);                        // smoothstep
-      const hEff = b.h * (1 - e * 0.92);
+      const hEff = b.h * (1 - e * 0.6);                     // crumble to a 40% ruin (not hidden)
       b.mesh.scale.y = hEff;
       if (b.collapsing.tilt) {
         const tl = b.collapsing.tilt;
@@ -1899,7 +2166,7 @@ function update(dt) {
       } else {
         b.mesh.position.y = hEff / 2;
       }
-      if (k >= 1) { b.mesh.visible = false; b.collapsing = null; }
+      if (k >= 1) { b.collapsing = null; }                  // ruin stays; burn embers take over
     }
   }
 
@@ -1959,6 +2226,35 @@ function update(dt) {
     r.m.scale.setScalar(2 + (r.R - 2) * k);
     r.m.material.opacity = 0.85 * (1 - k);
   }
+  // ---- burning buildings / fire embers / smoke / quake cracks ----
+  updateBurns(dt);
+  for (let i = fireParts.length - 1; i >= 0; i--) {
+    const p = fireParts[i];
+    p.t += dt;
+    const k = p.t / p.life;
+    if (k >= 1) { p.m.visible = false; fireParts.splice(i, 1); continue; }
+    p.m.position.y += p.vy * dt;
+    const s = p.s0 * (1 - k * 0.55);
+    p.m.scale.set(s * 0.7, s * 1.5, 1);
+    p.m.material.opacity = 0.9 * (1 - k) * (0.7 + 0.3 * Math.sin(gameT * 30 + i));
+  }
+  for (let i = smokeParts.length - 1; i >= 0; i--) {
+    const p = smokeParts[i];
+    p.t += dt;
+    const k = p.t / p.life;
+    if (k >= 1) { p.m.visible = false; smokeParts.splice(i, 1); continue; }
+    p.m.position.y += p.vy * dt;
+    const s = p.s0 * (1 + k * 1.4);
+    p.m.scale.set(s, s, 1);
+    p.m.material.opacity = 0.4 * (1 - k);
+  }
+  for (let i = cracks.length - 1; i >= 0; i--) {
+    const c = cracks[i];
+    c.t += dt;
+    const k = c.t / c.dur;
+    if (k >= 1) { scene.remove(c.m); c.m.material.dispose(); cracks.splice(i, 1); continue; }
+    c.m.material.opacity = 0.85 * (1 - k);
+  }
 
   // ---- snow ----
   updateSnow(dt, gameT);
@@ -1983,8 +2279,10 @@ function update(dt) {
   const busy = beamState !== 'idle' || tailState !== 'idle' || stompState !== 'idle';
   $('tailbtn').classList.toggle('off', busy || state !== 'play');
   $('stompbtn').classList.toggle('off', busy || stompCD > 0 || state !== 'play');
+  $('roarbtn').classList.toggle('off', roarCD > 0 || state !== 'play');
   beambtn.classList.toggle('cd', cdT > 0);
   if (cdT > 0) cdT -= dt;
+  if (roarCD > 0) roarCD -= dt;
 }
 
 function updateCamera(dt) {
@@ -2051,6 +2349,12 @@ window.G = {
   get pos() { return [Math.round(gz.position.x), Math.round(gz.position.z)]; },
   get beamState() { return beamState; },
   get beamTier() { return lastFireTier; },
+  get roarCD() { return Math.round(roarCD * 10) / 10; },
+  roar() { roarPress(); },
+  get stompLegRot() { return Math.round(stompLegRot * 100) / 100; },
+  get burningCount() { let n = 0; for (const b of buildings) if (b.burning) n++; return n; },
+  get fireActive() { return fireParts.length; },
+  get crackCount() { return cracks.length; },
   get moveSpeed() { return Math.round(moveSpeed * 10) / 10; },
   get weatherMode() { return weather.mode; },
   get snowGrowth() { return Math.round(snowGrowth * 100) / 100; },
